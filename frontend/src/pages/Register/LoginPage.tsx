@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Sparkles, Compass, CheckCircle, AlertCircle } from 'lucide-react';
 import { authApi } from '../../apis/authApi';
+import { useAuth } from '../../context/auth-context';
+import { useToast } from '../../context/toast-context';
 
 const GoogleIcon = () => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -15,17 +17,23 @@ const GoogleIcon = () => (
 
 const LoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { login } = useAuth();
+  const toast = useToast();
+
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({ email: '', password: '', rememberMe: false });
-  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>({});
+
+  const locState = location.state as { from?: { pathname?: string }; returnUrl?: string } | null;
+  const redirectTo = locState?.from?.pathname || locState?.returnUrl || '/';
 
   const validateForm = () => {
     const newErrors: typeof errors = {};
     if (!formData.email) newErrors.email = 'Email is required';
     else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = 'Email is invalid';
     if (!formData.password) newErrors.password = 'Password is required';
-    else if (formData.password.length < 6) newErrors.password = 'Must be at least 6 characters';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -33,18 +41,18 @@ const LoginPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateForm()) return;
-    
+
     setIsLoading(true);
-    const result = await authApi.login({
-      email: formData.email,
-      password: formData.password,
-      rememberMe: formData.rememberMe
-    });
-    
+    setErrors({});
+    const result = await login(formData.email, formData.password);
+
     if (result.success) {
-      navigate('/');
+      toast.success('Welcome back!');
+      navigate(redirectTo, { replace: true });
     } else {
-      alert(result.error || 'Login failed');
+      const msg = result.error || 'Login failed';
+      setErrors({ form: msg });
+      toast.error(msg);
     }
     setIsLoading(false);
   };
@@ -55,7 +63,6 @@ const LoginPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#FDFCFB] via-white to-[#D6C7B1]/10 flex items-center justify-center py-12 px-4 relative overflow-hidden">
-      {/* ... rest of the JSX remains the same as before ... */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-20 left-10 w-72 h-72 bg-[#8BA889]/5 rounded-full blur-3xl" />
         <div className="absolute bottom-20 right-10 w-96 h-96 bg-[#D6C7B1]/10 rounded-full blur-3xl" />
@@ -81,8 +88,8 @@ const LoginPage: React.FC = () => {
           </div>
 
           <div className="space-y-4">
-            <motion.button 
-              whileHover={{ scale: 1.02 }} 
+            <motion.button
+              whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               type="button"
               onClick={handleGoogleLogin}
@@ -93,22 +100,29 @@ const LoginPage: React.FC = () => {
             </motion.button>
 
             <div className="relative flex items-center py-2">
-              <div className="flex-grow border-t border-[#D6C7B1]/20"></div>
+              <div className="flex-grow border-t border-[#D6C7B1]/20" />
               <span className="flex-shrink mx-4 text-[#2D2D2D]/40 text-sm">or login with email</span>
-              <div className="flex-grow border-t border-[#D6C7B1]/20"></div>
+              <div className="flex-grow border-t border-[#D6C7B1]/20" />
             </div>
+
+            {errors.form && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-sm flex items-center gap-2">
+                <AlertCircle size={16} className="shrink-0" />
+                <span>{errors.form}</span>
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-5">
               <div>
                 <label className="block text-sm font-medium text-[#2D2D2D] mb-2">Email Address</label>
                 <div className="relative">
                   <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#2D2D2D]/40" />
-                  <input 
-                    type="email" 
-                    value={formData.email} 
+                  <input
+                    type="email"
+                    value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     className={`w-full pl-10 pr-4 py-3 border-2 rounded-xl bg-[#FDFCFB]/50 focus:outline-none transition-all ${errors.email ? 'border-red-500' : 'border-[#D6C7B1]/20 focus:border-[#8BA889]'}`}
-                    placeholder="you@example.com" 
+                    placeholder="you@example.com"
                   />
                 </div>
                 {errors.email && <p className="text-red-500 text-sm mt-1 flex items-center gap-1"><AlertCircle size={14} /> {errors.email}</p>}
@@ -118,12 +132,12 @@ const LoginPage: React.FC = () => {
                 <label className="block text-sm font-medium text-[#2D2D2D] mb-2">Password</label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#2D2D2D]/40" />
-                  <input 
-                    type={showPassword ? 'text' : 'password'} 
-                    value={formData.password} 
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     className={`w-full pl-10 pr-12 py-3 border-2 rounded-xl bg-[#FDFCFB]/50 focus:outline-none transition-all ${errors.password ? 'border-red-500' : 'border-[#D6C7B1]/20 focus:border-[#8BA889]'}`}
-                    placeholder="Enter your password" 
+                    placeholder="Enter your password"
                   />
                   <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2">
                     {showPassword ? <EyeOff size={20} className="text-[#2D2D2D]/40" /> : <Eye size={20} className="text-[#2D2D2D]/40" />}
@@ -134,21 +148,27 @@ const LoginPage: React.FC = () => {
 
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input 
-                    type="checkbox" 
-                    checked={formData.rememberMe} 
+                  <input
+                    type="checkbox"
+                    checked={formData.rememberMe}
                     onChange={(e) => setFormData({ ...formData, rememberMe: e.target.checked })}
-                    className="w-4 h-4 rounded border-[#D6C7B1]/40 text-[#8BA889] focus:ring-[#8BA889]" 
+                    className="w-4 h-4 rounded border-[#D6C7B1]/40 text-[#8BA889] focus:ring-[#8BA889]"
                   />
                   <span className="text-sm text-[#2D2D2D]/60">Remember me</span>
                 </label>
-                <Link to="/forgot-password" className="text-sm text-[#8BA889] hover:text-[#4A5D4B] transition-colors">Forgot password?</Link>
+                <button
+                  type="button"
+                  onClick={handleGoogleLogin}
+                  className="text-sm text-[#8BA889] hover:text-[#4A5D4B] transition-colors"
+                >
+                  Use Google Sign-In
+                </button>
               </div>
 
-              <motion.button 
-                whileHover={{ scale: 1.02 }} 
-                whileTap={{ scale: 0.98 }} 
-                type="submit" 
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                type="submit"
                 disabled={isLoading}
                 className="w-full py-3 bg-gradient-to-r from-[#4A5D4B] to-[#8BA889] text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50"
               >
@@ -158,7 +178,7 @@ const LoginPage: React.FC = () => {
           </div>
 
           <div className="mt-6 text-center">
-            <p className="text-[#2D2D2D]/60">Don't have an account? <Link to="/signup" className="text-[#8BA889] font-semibold hover:text-[#4A5D4B] transition-colors">Sign up</Link></p>
+            <p className="text-[#2D2D2D]/60">Don&apos;t have an account? <Link to="/signup" className="text-[#8BA889] font-semibold hover:text-[#4A5D4B] transition-colors">Sign up</Link></p>
           </div>
         </div>
 

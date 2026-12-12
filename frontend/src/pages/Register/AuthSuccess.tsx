@@ -1,18 +1,28 @@
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CheckCircle, Compass } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
+import { useAuth } from '../../context/auth-context';
 
 const AuthSuccess: React.FC = () => {
   const navigate = useNavigate();
+  const { refreshUser } = useAuth();
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      navigate('/');
-    }, 2000);
-
-    return () => clearTimeout(timer);
-  }, [navigate]);
+    let mounted = true;
+    const syncAndRedirect = async () => {
+      await refreshUser();
+      if (mounted) {
+        setTimeout(() => {
+          navigate('/', { replace: true });
+        }, 1000);
+      }
+    };
+    syncAndRedirect();
+    return () => {
+      mounted = false;
+    };
+  }, [navigate, refreshUser]);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#FDFCFB] via-white to-[#D6C7B1]/10 flex items-center justify-center">

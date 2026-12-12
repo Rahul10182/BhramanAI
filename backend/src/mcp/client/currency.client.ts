@@ -1,4 +1,4 @@
-import { BaseMCPClient } from './mcp.client.js';
+import { BaseMCPClient, buildMcpArgs } from './mcp.client.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -7,17 +7,9 @@ const __dirname = path.dirname(__filename);
 
 export class CurrencyMCPClient extends BaseMCPClient {
     constructor() {
-        // 1. Path to the compiled server code
         const serverPath = path.resolve(__dirname, '../../../../mcp-servers/currency-mcp/dist/server.js');
-        
-        // 2. Path to the server's specific .env file
         const envPath = path.resolve(__dirname, '../../../../mcp-servers/currency-mcp/.env');
-
-        // 3. Pass the native Node --env-file flag before the script path!
-        super('currency', 'node', [
-            `--env-file=${envPath}`, 
-            serverPath
-        ]);
+        super('currency', 'node', buildMcpArgs(serverPath, envPath));
     }
 
     public async convertCurrency(amount: number, from: string, to: string) {

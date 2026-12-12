@@ -1,4 +1,5 @@
-const API_BASE = 'http://localhost:3000/api/v1';
+import { API_V1 } from '../config/api.config';
+const API_BASE = API_V1;
 
 export interface TripContext {
   source?: string | null;
@@ -36,6 +37,22 @@ export interface ItineraryDay {
   activities: ItineraryActivity[];
 }
 
+export interface ConversationSummary {
+  chatId: string;
+  title: string;
+  status: 'chatting' | 'planning' | 'complete';
+  updatedAt: string;
+}
+
+export interface ConversationFull {
+  chatId: string;
+  title: string;
+  status: 'chatting' | 'planning' | 'complete';
+  messages: { role: 'user' | 'assistant'; content: string; timestamp: string }[];
+  extractedData: TripContext;
+  tripId?: string;
+}
+
 export const chatApi = {
   sendMessage: async (chatId: string, userId: string, messages: { role: string; content: string }[]): Promise<ChatResponse> => {
     const response = await fetch(`${API_BASE}/chat/${chatId}`, {
@@ -45,6 +62,28 @@ export const chatApi = {
       credentials: 'include',
     });
     
+    if (!response.ok) {
+      throw new Error(`Server error: ${response.status}`);
+    }
+    return response.json();
+  },
+
+  /**
+   * GET /api/v1/chat/ — List all conversations for the authenticated user
+   */
+  getConversations: async (): Promise<ConversationSummary[]> => {
+    const response = await fetch(`${API_BASE}/chat/`, { credentials: 'include' });
+    if (!response.ok) {
+      throw new Error(`Server error: ${response.status}`);
+    }
+    return response.json();
+  },
+
+  /**
+   * GET /api/v1/chat/:chatId — Load a full conversation with all messages
+   */
+  getConversation: async (chatId: string): Promise<ConversationFull | null> => {
+    const response = await fetch(`${API_BASE}/chat/${chatId}`, { credentials: 'include' });
     if (!response.ok) {
       throw new Error(`Server error: ${response.status}`);
     }
@@ -65,5 +104,15 @@ export const chatApi = {
       throw new Error(`Server error: ${response.status}`);
     }
     return response.json();
+  },
+
+  deleteConversation: async (chatId: string): Promise<void> => {
+    const response = await fetch(`${API_BASE}/chat/${chatId}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      throw new Error(`Server error: ${response.status}`);
+    }
   }
 };

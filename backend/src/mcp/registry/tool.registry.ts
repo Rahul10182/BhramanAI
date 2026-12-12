@@ -26,21 +26,22 @@ export class ToolRegistry {
             return this.cachedTools;
         }
 
-        // FIXED: The variable names now perfectly match the order of the Promise.all array
         const [
             flightTools, 
             hotelTools, 
             weatherTools, 
             currencyTools, 
             activityTools,
-            distanceTimeTools // <-- Added new tools here
+            distanceTimeTools,
+            eventTools
         ] = await Promise.all([
             this.getServerTools(serverRegistry.flights),
             this.getServerTools(serverRegistry.hotels),
             this.getServerTools(serverRegistry.weather),
             this.getServerTools(serverRegistry.currency),
             this.getServerTools(serverRegistry.activities),
-            this.getServerTools(serverRegistry.distanceTime) // <-- Added new server here
+            this.getServerTools(serverRegistry.distanceTime),
+            this.getServerTools(serverRegistry.events)
         ]);
 
         this.cachedTools = [
@@ -49,7 +50,8 @@ export class ToolRegistry {
             ...weatherTools,
             ...currencyTools,
             ...activityTools,
-            ...distanceTimeTools // <-- Spread new tools into the final array
+            ...distanceTimeTools,
+            ...eventTools
         ];
         
         return this.cachedTools;

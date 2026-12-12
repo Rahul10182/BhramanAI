@@ -1,13 +1,13 @@
 import { Router } from 'express';
-import { getRecommendations } from '../controllers/recommendation.controller.js';
+import { getRecommendations, applyRecommendations } from '../controllers/recommendation.controller.js';
 import { authMiddleware } from '../middlewares/auth.middleware.js';
 
 const router = Router();
 
-// Public: fetch recommendations (for trip detail page swap flow — no auth required)
-router.get('/public/:tripId', getRecommendations);
-
 // Protected: fetch recommendations for a trip
 router.get('/:tripId', authMiddleware, getRecommendations);
+
+// Protected: apply selected hotel & activities to trip, itinerary, and bookings
+router.post('/:tripId/apply', authMiddleware, applyRecommendations);
 
 export default router;

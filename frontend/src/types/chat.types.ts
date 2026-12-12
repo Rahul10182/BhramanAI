@@ -1,5 +1,5 @@
 // types/chat.types.ts
-import type { TripContext, ItineraryDay } from '../apis/chatApi';
+import type { TripContext, ItineraryDay, ConversationSummary } from '../apis/chatApi';
 
 export interface ChatMessage {
     id: string;
@@ -30,8 +30,11 @@ export interface ChatWindowProps {
 
 export interface ChatSidebarProps {
     onNewChat: () => void;
+    onDeleteChat?: (chatId: string) => void;
     extractedData: TripContext;
     chatStatus: 'idle' | 'chatting' | 'planning' | 'complete';
+    conversations: ConversationSummary[];
+    activeChatId: string | null;
 }
 
 export interface ChatMessageProps {

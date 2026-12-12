@@ -1,11 +1,20 @@
 import { Request, Response } from 'express';
+import mongoose from 'mongoose';
 import { UserModel, IUser } from '../../database/models/user.model.js';
 
 // Get any user's public profile by ID
 export const getProfile = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = req.params.userId as string;
-    const user = await UserModel.findById(userId).select('-password');
+
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      res.status(400).json({ success: false, error: 'Invalid user ID' });
+      return;
+    }
+
+    const user = await UserModel.findById(userId)
+      .select('name avatar location bio travelStyle languages createdAt')
+      .lean();
     
     if (!user) {
       res.status(404).json({ success: false, error: 'User not found' });

@@ -3,39 +3,46 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, User, Phone, Sparkles, Compass, CheckCircle, AlertCircle } from 'lucide-react';
 import { authApi } from '../../apis/authApi';
+import { useAuth } from '../../context/auth-context';
+import { useToast } from '../../context/toast-context';
 
 const SignupPage: React.FC = () => {
   const navigate = useNavigate();
+  const { register } = useAuth();
+  const toast = useToast();
+
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
-  const [formData, setFormData] = useState({ 
-    name: '',  // Changed from fullName to name
-    email: '', 
-    phone: '', 
-    password: '', 
-    confirmPassword: '', 
-    agreeToTerms: false 
+  const [formData, setFormData] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    password: '',
+    confirmPassword: '',
+    agreeToTerms: false,
   });
-  const [errors, setErrors] = useState<any>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const validateStep1 = () => {
-    const newErrors: any = {};
-    if (!formData.name) newErrors.name = 'Full name is required';  // Changed from fullName to name
+    const newErrors: Record<string, string> = {};
+    if (!formData.name || formData.name.trim().length < 2) newErrors.name = 'Full name is required (min 2 chars)';
     if (!formData.email) newErrors.email = 'Email is required';
     else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = 'Email is invalid';
     if (!formData.phone) newErrors.phone = 'Phone number is required';
-    else if (!/^[0-9]{10}$/.test(formData.phone.replace(/\D/g, ''))) newErrors.phone = 'Must be 10 digits';
+    else if (formData.phone.replace(/\D/g, '').length < 10) newErrors.phone = 'Must be at least 10 digits';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const validateStep2 = () => {
-    const newErrors: any = {};
+    const newErrors: Record<string, string> = {};
     if (!formData.password) newErrors.password = 'Password is required';
     else if (formData.password.length < 8) newErrors.password = 'Must be at least 8 characters';
-    else if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(formData.password)) newErrors.password = 'Must contain uppercase, lowercase & number';
+    else if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(formData.password)) {
+      newErrors.password = 'Must contain uppercase, lowercase & number';
+    }
     if (!formData.confirmPassword) newErrors.confirmPassword = 'Please confirm password';
     else if (formData.password !== formData.confirmPassword) newErrors.confirmPassword = 'Passwords do not match';
     if (!formData.agreeToTerms) newErrors.agreeToTerms = 'You must agree to the terms';
@@ -45,28 +52,29 @@ const SignupPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (currentStep === 1) {
       if (validateStep1()) {
         setCurrentStep(2);
       }
-    } else {
-      if (validateStep2()) {
-        setIsLoading(true);
-        const result = await authApi.register({
-          name: formData.name,  // Changed from fullName to name
-          email: formData.email,
-          phone: formData.phone,
-          password: formData.password
-        });
-        
-        if (result.success) {
-          navigate('/');
-        } else {
-          alert(result.error || 'Registration failed');
-        }
-        setIsLoading(false);
+    } else if (validateStep2()) {
+      setIsLoading(true);
+      const result = await register({
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+        phone: formData.phone.trim(),
+        password: formData.password,
+      });
+
+      if (result.success) {
+        toast.success('Account created! Welcome to BhramanAI.');
+        navigate('/', { replace: true });
+      } else {
+        const msg = result.error || 'Registration failed';
+        setErrors({ form: msg });
+        toast.error(msg);
       }
+      setIsLoading(false);
     }
   };
 
@@ -74,7 +82,12 @@ const SignupPage: React.FC = () => {
     authApi.googleLogin();
   };
 
-  const benefits = ['AI-powered personalized itineraries', 'Save up to 40% on bookings', 'Real-time travel updates', '24/7 customer support'];
+  const benefits = [
+    'AI-powered personalized itineraries',
+    'Customize & swap activities in one click',
+    'Track bookings, budget & trip progress',
+    'Shareable itineraries & Google Calendar sync',
+  ];
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#FDFCFB] via-white to-[#D6C7B1]/10 flex items-center justify-center py-12 px-4 relative overflow-hidden">
@@ -86,42 +99,33 @@ const SignupPage: React.FC = () => {
         </motion.div>
       </div>
 
-      <div className="max-w-6xl w-full grid lg:grid-cols-2 gap-8">
+      <div className="max-w-6xl w-full grid lg:grid-cols-2 gap-8 relative z-10">
         {/* Left Side - Benefits */}
         <motion.div initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} className="hidden lg:block">
           <div className="bg-gradient-to-br from-[#4A5D4B] to-[#8BA889] rounded-3xl p-8 text-white h-full relative overflow-hidden">
             <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl" />
-            <div className="relative z-10">
-              <div className="flex items-center gap-2 mb-8">
-                <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
-                  <Compass className="w-5 h-5" />
-                </div>
-                <span className="text-xl font-bold">BhramanAI</span>
-              </div>
-              <h2 className="text-3xl font-bold mb-4">Start Your Journey Today</h2>
-              <p className="text-white/80 mb-8">Join thousands of travelers who trust BhramanAI for their adventures</p>
-              <div className="space-y-4 mb-8">
-                {benefits.map((benefit, idx) => (
-                  <motion.div key={idx} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: idx * 0.1 }} className="flex items-center gap-3">
-                    <CheckCircle size={20} className="text-white/80" />
-                    <span>{benefit}</span>
-                  </motion.div>
-                ))}
-              </div>
-              <div className="border-t border-white/20 pt-8 mt-8">
-                <div className="flex items-center gap-4">
-                  <div className="flex -space-x-2">
-                    {[1, 2, 3, 4].map((_, idx) => (
-                      <div key={idx} className="w-10 h-10 rounded-full border-2 border-white bg-gray-300 overflow-hidden">
-                        <img src={`https://randomuser.me/api/portraits/${idx % 2 === 0 ? 'women' : 'men'}/${idx + 1}.jpg`} alt="" className="w-full h-full object-cover" />
-                      </div>
-                    ))}
+            <div className="relative z-10 flex flex-col justify-between h-full">
+              <div>
+                <div className="flex items-center gap-2 mb-8">
+                  <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
+                    <Compass className="w-5 h-5" />
                   </div>
-                  <div>
-                    <p className="font-semibold">50,000+ Active Travelers</p>
-                    <p className="text-sm text-white/70">Join the community</p>
-                  </div>
+                  <span className="text-xl font-bold font-serif">BhramanAI</span>
                 </div>
+                <h2 className="text-3xl font-bold mb-4 font-serif">Start Your Journey Today</h2>
+                <p className="text-white/80 mb-8">Plan complete end-to-end trips with intelligent AI recommendations, itinerary tracking, and booking management.</p>
+                <div className="space-y-4 mb-8">
+                  {benefits.map((benefit, idx) => (
+                    <motion.div key={idx} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: idx * 0.1 }} className="flex items-center gap-3">
+                      <CheckCircle size={20} className="text-white/80 shrink-0" />
+                      <span>{benefit}</span>
+                    </motion.div>
+                  ))}
+                </div>
+              </div>
+              <div className="border-t border-white/20 pt-6">
+                <p className="font-semibold">End-to-End Travel Companion</p>
+                <p className="text-sm text-white/70">Discover · Customize · Track · Travel</p>
               </div>
             </div>
           </div>
@@ -134,22 +138,22 @@ const SignupPage: React.FC = () => {
               <div className="w-10 h-10 bg-gradient-to-br from-[#4A5D4B] to-[#8BA889] rounded-xl flex items-center justify-center">
                 <Compass className="w-5 h-5 text-white" />
               </div>
-              <span className="text-xl font-bold bg-gradient-to-r from-[#4A5D4B] to-[#8BA889] bg-clip-text text-transparent">BhramanAI</span>
+              <span className="text-xl font-bold bg-gradient-to-r from-[#4A5D4B] to-[#8BA889] bg-clip-text text-transparent font-serif">BhramanAI</span>
             </Link>
           </div>
 
           <div className="bg-white rounded-3xl shadow-2xl p-8 border border-[#D6C7B1]/20">
             <div className="text-center mb-6">
-              <h1 className="text-3xl font-bold text-[#2D2D2D] mb-2">Create Account</h1>
+              <h1 className="text-3xl font-bold text-[#2D2D2D] mb-2 font-serif">Create Account</h1>
               <p className="text-[#2D2D2D]/60">Join BhramanAI and start planning</p>
             </div>
 
-            {/* Google Signup Button */}
             {currentStep === 1 && (
               <>
                 <motion.button
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
+                  type="button"
                   onClick={handleGoogleSignup}
                   className="w-full py-3 mb-6 border-2 border-[#D6C7B1]/30 rounded-xl font-semibold flex items-center justify-center gap-3 bg-white hover:bg-[#FDFCFB] transition-all text-[#2D2D2D]"
                 >
@@ -163,14 +167,13 @@ const SignupPage: React.FC = () => {
                 </motion.button>
 
                 <div className="relative flex items-center py-2 mb-6">
-                  <div className="flex-grow border-t border-[#D6C7B1]/20"></div>
+                  <div className="flex-grow border-t border-[#D6C7B1]/20" />
                   <span className="flex-shrink mx-4 text-[#2D2D2D]/40 text-sm">or sign up with email</span>
-                  <div className="flex-grow border-t border-[#D6C7B1]/20"></div>
+                  <div className="flex-grow border-t border-[#D6C7B1]/20" />
                 </div>
               </>
             )}
 
-            {/* Step Indicator */}
             <div className="flex items-center justify-between mb-8">
               {[1, 2].map((step) => (
                 <div key={step} className="flex-1 flex items-center">
@@ -182,25 +185,32 @@ const SignupPage: React.FC = () => {
               ))}
             </div>
 
+            {errors.form && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-sm flex items-center gap-2">
+                <AlertCircle size={16} className="shrink-0" />
+                <span>{errors.form}</span>
+              </div>
+            )}
+
             <form onSubmit={handleSubmit}>
               <AnimatePresence mode="wait">
                 {currentStep === 1 && (
                   <motion.div key="step1" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} className="space-y-4">
                     {[
-                      { icon: User, label: 'Full Name', key: 'name', type: 'text', placeholder: 'John Doe' },  // Changed key from fullName to name
+                      { icon: User, label: 'Full Name', key: 'name', type: 'text', placeholder: 'John Doe' },
                       { icon: Mail, label: 'Email Address', key: 'email', type: 'email', placeholder: 'you@example.com' },
-                      { icon: Phone, label: 'Phone Number', key: 'phone', type: 'tel', placeholder: '9876543210' }
+                      { icon: Phone, label: 'Phone Number', key: 'phone', type: 'tel', placeholder: '9876543210' },
                     ].map((field) => (
                       <div key={field.key}>
                         <label className="block text-sm font-medium text-[#2D2D2D] mb-2">{field.label}</label>
                         <div className="relative">
                           <field.icon className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#2D2D2D]/40" />
-                          <input 
-                            type={field.type} 
-                            value={formData[field.key as keyof typeof formData] as string} 
+                          <input
+                            type={field.type}
+                            value={formData[field.key as keyof typeof formData] as string}
                             onChange={(e) => setFormData({ ...formData, [field.key]: e.target.value })}
                             className={`w-full pl-10 pr-4 py-3 border-2 rounded-xl focus:outline-none transition-all ${errors[field.key] ? 'border-red-500' : 'border-gray-200 focus:border-[#8BA889]'}`}
-                            placeholder={field.placeholder} 
+                            placeholder={field.placeholder}
                           />
                         </div>
                         {errors[field.key] && <p className="text-red-500 text-sm mt-1 flex items-center gap-1"><AlertCircle size={14} /> {errors[field.key]}</p>}
@@ -218,12 +228,12 @@ const SignupPage: React.FC = () => {
                       <label className="block text-sm font-medium text-[#2D2D2D] mb-2">Password</label>
                       <div className="relative">
                         <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#2D2D2D]/40" />
-                        <input 
-                          type={showPassword ? 'text' : 'password'} 
-                          value={formData.password} 
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          value={formData.password}
                           onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                           className={`w-full pl-10 pr-12 py-3 border-2 rounded-xl focus:outline-none transition-all ${errors.password ? 'border-red-500' : 'border-gray-200 focus:border-[#8BA889]'}`}
-                          placeholder="Create a strong password" 
+                          placeholder="Create a strong password"
                         />
                         <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2">
                           {showPassword ? <EyeOff size={20} className="text-[#2D2D2D]/40" /> : <Eye size={20} className="text-[#2D2D2D]/40" />}
@@ -237,12 +247,12 @@ const SignupPage: React.FC = () => {
                       <label className="block text-sm font-medium text-[#2D2D2D] mb-2">Confirm Password</label>
                       <div className="relative">
                         <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#2D2D2D]/40" />
-                        <input 
-                          type={showConfirmPassword ? 'text' : 'password'} 
-                          value={formData.confirmPassword} 
+                        <input
+                          type={showConfirmPassword ? 'text' : 'password'}
+                          value={formData.confirmPassword}
                           onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
                           className={`w-full pl-10 pr-12 py-3 border-2 rounded-xl focus:outline-none transition-all ${errors.confirmPassword ? 'border-red-500' : 'border-gray-200 focus:border-[#8BA889]'}`}
-                          placeholder="Confirm your password" 
+                          placeholder="Confirm your password"
                         />
                         <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="absolute right-3 top-1/2 -translate-y-1/2">
                           {showConfirmPassword ? <EyeOff size={20} className="text-[#2D2D2D]/40" /> : <Eye size={20} className="text-[#2D2D2D]/40" />}
@@ -252,32 +262,32 @@ const SignupPage: React.FC = () => {
                     </div>
 
                     <label className="flex items-center gap-3 cursor-pointer">
-                      <input 
-                        type="checkbox" 
-                        checked={formData.agreeToTerms} 
+                      <input
+                        type="checkbox"
+                        checked={formData.agreeToTerms}
                         onChange={(e) => setFormData({ ...formData, agreeToTerms: e.target.checked })}
-                        className="w-5 h-5 rounded border-gray-300 text-[#8BA889] focus:ring-[#8BA889]" 
+                        className="w-5 h-5 rounded border-gray-300 text-[#8BA889] focus:ring-[#8BA889]"
                       />
                       <span className="text-sm text-[#2D2D2D]/70">
-                        I agree to the <Link to="/terms" className="text-[#8BA889] hover:underline">Terms</Link> & <Link to="/privacy" className="text-[#8BA889] hover:underline">Privacy</Link>
+                        I agree to BhramanAI&apos;s Terms of Service &amp; Privacy Policy
                       </span>
                     </label>
                     {errors.agreeToTerms && <p className="text-red-500 text-sm flex items-center gap-1"><AlertCircle size={14} /> {errors.agreeToTerms}</p>}
 
                     <div className="flex gap-3 pt-2">
-                      <motion.button 
-                        whileHover={{ scale: 1.02 }} 
-                        whileTap={{ scale: 0.98 }} 
-                        type="button" 
+                      <motion.button
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
+                        type="button"
                         onClick={() => setCurrentStep(1)}
                         className="flex-1 py-3 border-2 border-gray-200 text-[#2D2D2D] rounded-xl font-semibold hover:bg-gray-50 transition-all"
                       >
                         Back
                       </motion.button>
-                      <motion.button 
-                        whileHover={{ scale: 1.02 }} 
-                        whileTap={{ scale: 0.98 }} 
-                        type="submit" 
+                      <motion.button
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
+                        type="submit"
                         disabled={isLoading}
                         className="flex-1 py-3 bg-gradient-to-r from-[#4A5D4B] to-[#8BA889] text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50"
                       >

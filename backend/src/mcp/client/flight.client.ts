@@ -1,20 +1,15 @@
-import { BaseMCPClient } from './mcp.client.js';
+import { BaseMCPClient, buildMcpArgs } from './mcp.client.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-// Recreate __dirname for ES Modules
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export class FlightMCPClient extends BaseMCPClient {
     constructor() {
-        // Adjust 'flight-mcp' if your server folder is pluralized (e.g., 'flights-mcp')
         const serverPath = path.resolve(__dirname, '../../../../mcp-servers/flights-mcp/build/server.js');
         const envPath = path.resolve(__dirname, '../../../../mcp-servers/flights-mcp/.env');
-        super('flight', 'node', [
-            `--env-file=${envPath}`, 
-            serverPath
-        ]);
+        super('flight', 'node', buildMcpArgs(serverPath, envPath));
     }
 
     /**

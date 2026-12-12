@@ -4,8 +4,10 @@ import { motion } from 'framer-motion';
 import { Clock, MapPin } from 'lucide-react';
 import { CATEGORY_CONFIG } from './constants';
 
+import type { ItineraryActivity } from '../../apis/chatApi';
+
 interface ItineraryCardProps {
-    activity: any;
+    activity: ItineraryActivity;
     index: number;
 }
 

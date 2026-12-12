@@ -1,526 +1,598 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Plane, 
-  Hotel, 
-  Ticket, 
-  Clock, 
-  MapPin, 
-  Calendar,
-  ChevronRight,
-  Download,
-  Share2,
-  Phone,
-  Mail,
-  MessageCircle,
-  Star,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-  RefreshCw,
-  CreditCard,
-  Receipt,
-  Users,
-  Luggage,
-  Wifi,
-  Coffee,
-  Wind,
-  TrendingUp,
-  ArrowRight,
-  Filter,
-  Search
+import {
+  Plane, Hotel, Ticket, Utensils, Car, MapPin, Calendar,
+  Download, CheckCircle, XCircle, AlertCircle, CreditCard,
+  Receipt, Filter, Search, Plus, Trash2, X, Loader2, Compass
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { bookingApi } from '../../apis/bookingApi';
+import type { BookingDetail, BookingStats, BookingType, BookingStatus } from '../../apis/bookingApi';
+import { tripApi } from '../../apis/tripApi';
+import type { TripDetail } from '../../apis/tripApi';
+import { useAuth } from '../../context/auth-context';
+import { useToast } from '../../context/toast-context';
+import { formatMoney } from '../../utils/currency';
+import { getErrorMessage } from '../../utils/error';
+
+const TYPE_ICONS: Record<BookingType, React.ElementType> = {
+  flight: Plane,
+  hotel: Hotel,
+  activity: Ticket,
+  food: Utensils,
+  transport: Car,
+};
 
 const BookingPage: React.FC = () => {
-  const [activeFilter, setActiveFilter] = useState('all');
-  const [selectedBooking, setSelectedBooking] = useState<number | null>(null);
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const toast = useToast();
+
+  const [bookings, setBookings] = useState<BookingDetail[]>([]);
+  const [stats, setStats] = useState<BookingStats>({
+    totalBookings: 0,
+    totalSpent: 0,
+    confirmedCount: 0,
+    pendingCount: 0,
+    completedCount: 0,
+    cancelledCount: 0,
+  });
+  const [trips, setTrips] = useState<TripDetail[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
 
-  const bookings = [
-    {
-      id: 1,
-      type: "flight",
-      icon: Plane,
-      title: "Delta Airlines DL123",
-      details: "JFK (New York) → LAX (Los Angeles)",
-      date: "May 15, 2024",
-      time: "10:30 AM",
-      status: "confirmed",
-      price: "$349",
-      seatNumber: "12A",
-      gate: "B23",
-      boardingTime: "10:00 AM",
-      image: "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=600",
-      bookingRef: "DL-ABC123",
-      duration: "6h 30m",
-      airline: "Delta Airlines"
-    },
-    {
-      id: 2,
-      type: "hotel",
-      icon: Hotel,
-      title: "Grand Plaza Hotel",
-      details: "Downtown Los Angeles, CA",
-      date: "May 15 - May 22, 2024",
-      time: "3:00 PM Check-in",
-      status: "confirmed",
-      price: "$1,200",
-      roomType: "Deluxe Suite",
-      bedType: "King Bed",
-      image: "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=600",
-      bookingRef: "HOT-789XYZ",
-      amenities: ["Free WiFi", "Breakfast Included", "Pool", "Gym", "Spa"],
-      rating: 4.8
-    },
-    {
-      id: 3,
-      type: "activity",
-      icon: Ticket,
-      title: "Eiffel Tower Summit Access",
-      details: "Paris, France",
-      date: "June 12, 2024",
-      time: "2:00 PM",
-      status: "pending",
-      price: "$89",
-      duration: "2 hours",
-      meetingPoint: "Eiffel Tower Entrance",
-      image: "https://images.unsplash.com/photo-1543349689-9a4d426bee8e?w=600",
-      bookingRef: "ACT-456DEF",
-      includes: ["Skip-the-line access", "Summit elevator", "Audio guide"]
-    },
-    {
-      id: 4,
-      type: "flight",
-      icon: Plane,
-      title: "Emirates EK202",
-      details: "DXB (Dubai) → CDG (Paris)",
-      date: "June 10, 2024",
-      time: "8:45 PM",
-      status: "confirmed",
-      price: "$1,899",
-      seatNumber: "7K",
-      gate: "A12",
-      boardingTime: "8:15 PM",
-      image: "https://images.unsplash.com/photo-1542296332-2e4473faf563?w=600",
-      bookingRef: "EM-202XYZ",
-      duration: "7h 15m",
-      airline: "Emirates"
-    },
-    {
-      id: 5,
-      type: "hotel",
-      icon: Hotel,
-      title: "Shinjuku Granbell Hotel",
-      details: "Tokyo, Japan",
-      date: "July 5 - July 15, 2024",
-      time: "2:00 PM Check-in",
-      status: "confirmed",
-      price: "$2,800",
-      roomType: "Premium Twin",
-      bedType: "Twin Beds",
-      image: "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=600",
-      bookingRef: "HOT-TOKYO001",
-      amenities: ["Free WiFi", "Japanese Breakfast", "Onsen", "Restaurant", "Bar"],
-      rating: 4.9
-    },
-    {
-      id: 6,
-      type: "activity",
-      icon: Ticket,
-      title: "Disneyland 1-Day Pass",
-      details: "Tokyo, Japan",
-      date: "July 8, 2024",
-      time: "9:00 AM",
-      status: "cancelled",
-      price: "$120",
-      duration: "Full day",
-      meetingPoint: "Disneyland Entrance",
-      image: "https://images.unsplash.com/photo-1540039155733-5bb30b53aa14?w=600",
-      bookingRef: "ACT-789GHI",
-      includes: ["Park access", "Fast passes", "Mobile app guide"]
-    }
-  ];
+  // Add booking modal
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [newBooking, setNewBooking] = useState({
+    tripId: '',
+    type: 'hotel' as BookingType,
+    title: '',
+    details: '',
+    date: '',
+    time: '',
+    price: 0,
+    currency: 'INR',
+    status: 'pending' as BookingStatus,
+    notes: '',
+  });
 
-  const getStatusColor = (status: string) => {
-    switch(status) {
-      case 'confirmed': return 'bg-emerald-500';
-      case 'pending': return 'bg-amber-500';
-      case 'cancelled': return 'bg-red-500';
-      default: return 'bg-gray-500';
+  // Delete confirmation
+  const [deleteTarget, setDeleteTarget] = useState<BookingDetail | null>(null);
+
+  const fetchBookings = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await bookingApi.getBookings({
+        type: typeFilter,
+        status: statusFilter,
+        search: searchTerm.trim() || undefined,
+      });
+      setBookings(res.bookings);
+      setStats(res.stats);
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to load bookings'));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [typeFilter, statusFilter, searchTerm, toast]);
+
+  useEffect(() => {
+    fetchBookings();
+  }, [fetchBookings]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    tripApi
+      .getUserTrips(user.id)
+      .then((list) => setTrips(list))
+      .catch(() => {});
+  }, [user?.id]);
+
+  const handleStatusChange = async (bookingId: string, nextStatus: BookingStatus) => {
+    try {
+      const res = await bookingApi.updateBooking(bookingId, { status: nextStatus });
+      setBookings((prev) => prev.map((b) => (b._id === bookingId ? res.booking : b)));
+      toast.success(`Booking marked as ${nextStatus}`);
+      fetchBookings();
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to update booking'));
+    }
+  };
+
+  const handleCreateBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newBooking.title.trim()) {
+      toast.error('Booking title is required');
+      return;
+    }
+    setIsCreating(true);
+    try {
+      await bookingApi.createBooking({
+        ...newBooking,
+        tripId: newBooking.tripId || undefined,
+        title: newBooking.title.trim(),
+        price: Number(newBooking.price) || 0,
+      });
+      toast.success('Booking added!');
+      setShowAddModal(false);
+      setNewBooking({
+        tripId: '',
+        type: 'hotel',
+        title: '',
+        details: '',
+        date: '',
+        time: '',
+        price: 0,
+        currency: 'INR',
+        status: 'pending',
+        notes: '',
+      });
+      fetchBookings();
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to create booking'));
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  const handleDeleteBooking = async () => {
+    if (!deleteTarget) return;
+    try {
+      await bookingApi.deleteBooking(deleteTarget._id);
+      toast.info('Booking removed');
+      setDeleteTarget(null);
+      fetchBookings();
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to delete booking'));
+    }
+  };
+
+  const handleExportCsv = () => {
+    if (bookings.length === 0) {
+      toast.info('No bookings to export');
+      return;
+    }
+    const headers = ['Reference', 'Type', 'Title', 'Details', 'Date', 'Time', 'Status', 'Price', 'Currency'];
+    const rows = bookings.map((b) =>
+      [b.bookingRef, b.type, b.title, b.details, b.date, b.time, b.status, b.price, b.currency]
+        .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
+        .join(',')
+    );
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'bhramanai_bookings.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success('Bookings exported to CSV');
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'confirmed':
+        return 'bg-emerald-500 text-white';
+      case 'completed':
+        return 'bg-blue-500 text-white';
+      case 'pending':
+        return 'bg-amber-500 text-white';
+      case 'cancelled':
+        return 'bg-red-500 text-white';
+      default:
+        return 'bg-gray-500 text-white';
     }
   };
 
   const getStatusIcon = (status: string) => {
-    switch(status) {
-      case 'confirmed': return <CheckCircle className="w-4 h-4" />;
-      case 'pending': return <AlertCircle className="w-4 h-4" />;
-      case 'cancelled': return <XCircle className="w-4 h-4" />;
-      default: return null;
+    switch (status) {
+      case 'confirmed':
+      case 'completed':
+        return <CheckCircle className="w-3.5 h-3.5" />;
+      case 'pending':
+        return <AlertCircle className="w-3.5 h-3.5" />;
+      case 'cancelled':
+        return <XCircle className="w-3.5 h-3.5" />;
+      default:
+        return null;
     }
   };
 
-  const filteredBookings = bookings.filter(booking => {
-    if (activeFilter !== 'all' && booking.type !== activeFilter) return false;
-    if (searchTerm && !booking.title.toLowerCase().includes(searchTerm.toLowerCase()) && 
-        !booking.details.toLowerCase().includes(searchTerm.toLowerCase())) return false;
-    return true;
-  });
-
-  const stats = [
-    { label: 'Total Bookings', value: bookings.length, icon: Receipt, color: 'from-purple-500 to-pink-500' },
-    { label: 'Total Spent', value: '$6,457', icon: CreditCard, color: 'from-blue-500 to-cyan-500' },
-    { label: 'Upcoming Trips', value: 4, icon: Calendar, color: 'from-orange-500 to-red-500' },
-    { label: 'Saved', value: '$892', icon: TrendingUp, color: 'from-green-500 to-emerald-500' },
+  const statCards = [
+    { label: 'Total Bookings', value: stats.totalBookings, icon: Receipt, color: 'from-[#4A5D4B] to-[#8BA889]' },
+    { label: 'Active Spend', value: `₹${stats.totalSpent.toLocaleString()}`, icon: CreditCard, color: 'from-blue-500 to-cyan-500' },
+    { label: 'Confirmed', value: stats.confirmedCount + stats.completedCount, icon: CheckCircle, color: 'from-emerald-500 to-green-500' },
+    { label: 'Pending Action', value: stats.pendingCount, icon: AlertCircle, color: 'from-amber-500 to-orange-500' },
   ];
-
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: { staggerChildren: 0.1 }
-    }
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, y: 30 },
-    visible: { opacity: 1, y: 0 }
-  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#FDFCFB] via-white to-[#D6C7B1]/10 py-12">
-      {/* Decorative Background */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-20 right-10 w-72 h-72 bg-[#8BA889]/5 rounded-full blur-3xl" />
-        <div className="absolute bottom-20 left-10 w-96 h-96 bg-[#D6C7B1]/10 rounded-full blur-3xl" />
-      </div>
-
       <div className="max-w-7xl mx-auto px-4 relative z-10">
         {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-12"
-        >
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-10">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
             <div>
               <div className="inline-flex items-center gap-2 px-4 py-2 bg-[#8BA889]/10 rounded-full mb-4">
                 <Receipt className="w-4 h-4 text-[#8BA889]" />
                 <span className="text-sm font-medium text-[#4A5D4B]">Your Travel Portfolio</span>
               </div>
-              <h1 className="text-5xl md:text-6xl font-serif mb-2 bg-gradient-to-r from-[#4A5D4B] to-[#8BA889] bg-clip-text text-transparent">
+              <h1 className="text-4xl md:text-6xl font-serif mb-2 bg-gradient-to-r from-[#4A5D4B] to-[#8BA889] bg-clip-text text-transparent">
                 My Bookings
               </h1>
               <p className="text-lg text-[#2D2D2D]/60">
-                Manage all your flights, hotels, and activities in one place
+                Track and confirm reservations saved from your trips and recommendations
               </p>
             </div>
-            
-            <div className="flex gap-3">
-              <button className="px-6 py-3 bg-white border-2 border-[#8BA889] text-[#4A5D4B] rounded-xl font-medium hover:bg-[#8BA889]/10 transition-all flex items-center gap-2">
+
+            <div className="flex flex-wrap gap-3">
+              <button
+                onClick={handleExportCsv}
+                className="px-5 py-3 bg-white border-2 border-[#8BA889] text-[#4A5D4B] rounded-xl font-medium hover:bg-[#8BA889]/10 transition-all flex items-center gap-2 text-sm"
+              >
                 <Download className="w-4 h-4" />
-                Export All
+                Export CSV
+              </button>
+              <button
+                onClick={() => setShowAddModal(true)}
+                className="px-5 py-3 bg-gradient-to-r from-[#4A5D4B] to-[#8BA889] text-white rounded-xl font-medium shadow-lg hover:shadow-xl transition-all flex items-center gap-2 text-sm"
+              >
+                <Plus className="w-4 h-4" />
+                Add Booking
               </button>
             </div>
           </div>
         </motion.div>
 
-        {/* Stats Overview */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8"
-        >
-          {stats.map((stat, idx) => (
-            <motion.div
-              key={idx}
-              whileHover={{ y: -5 }}
-              className="bg-white rounded-2xl p-6 shadow-lg border border-[#D6C7B1]/20 text-center"
-            >
+        {/* Stats */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+          {statCards.map((stat, idx) => (
+            <div key={idx} className="bg-white rounded-2xl p-6 shadow-sm border border-[#D6C7B1]/20 text-center">
               <div className={`w-12 h-12 bg-gradient-to-br ${stat.color} rounded-xl flex items-center justify-center mx-auto mb-3`}>
                 <stat.icon className="w-6 h-6 text-white" />
               </div>
               <p className="text-2xl font-bold text-[#2D2D2D]">{stat.value}</p>
               <p className="text-sm text-[#2D2D2D]/60">{stat.label}</p>
-            </motion.div>
+            </div>
           ))}
-        </motion.div>
+        </div>
 
-        {/* Filters and Search */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="bg-white rounded-2xl p-4 shadow-lg border border-[#D6C7B1]/20 mb-8"
-        >
-          <div className="flex flex-col md:flex-row gap-4 justify-between">
-            <div className="flex gap-2">
-              {['all', 'flight', 'hotel', 'activity'].map((filter) => (
+        {/* Filters */}
+        <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#D6C7B1]/20 mb-8 space-y-3">
+          <div className="flex flex-col md:flex-row gap-4 justify-between items-stretch md:items-center">
+            <div className="flex flex-wrap gap-2">
+              {['all', 'flight', 'hotel', 'activity', 'food', 'transport'].map((filter) => (
                 <button
                   key={filter}
-                  onClick={() => setActiveFilter(filter)}
-                  className={`px-4 py-2 rounded-xl capitalize transition-all flex items-center gap-2 ${
-                    activeFilter === filter
-                      ? 'bg-gradient-to-r from-[#4A5D4B] to-[#8BA889] text-white shadow-lg'
+                  onClick={() => setTypeFilter(filter)}
+                  className={`px-4 py-2 rounded-xl text-sm capitalize transition-all flex items-center gap-1.5 ${
+                    typeFilter === filter
+                      ? 'bg-[#4A5D4B] text-white shadow'
                       : 'bg-gray-100 text-[#2D2D2D]/70 hover:bg-gray-200'
                   }`}
                 >
-                  {filter === 'all' ? <Filter className="w-4 h-4" /> : null}
+                  {filter === 'all' && <Filter className="w-3.5 h-3.5" />}
                   {filter}
                 </button>
               ))}
             </div>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2D2D2D]/40" />
-              <input
-                type="text"
-                placeholder="Search bookings..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10 pr-4 py-2 border border-gray-200 rounded-xl focus:border-[#8BA889] focus:outline-none w-full md:w-64"
-              />
+            <div className="flex flex-wrap gap-2 items-center">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="px-3 py-2 border border-gray-200 rounded-xl text-sm focus:border-[#8BA889] outline-none"
+              >
+                <option value="all">All Statuses</option>
+                <option value="pending">Pending</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+              <div className="relative flex-1 md:flex-initial">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2D2D2D]/40" />
+                <input
+                  type="text"
+                  placeholder="Search title or ref..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-10 pr-4 py-2 border border-gray-200 rounded-xl focus:border-[#8BA889] focus:outline-none w-full md:w-56 text-sm"
+                />
+              </div>
             </div>
           </div>
-        </motion.div>
+        </div>
 
         {/* Bookings List */}
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-          className="space-y-4"
-        >
-          {filteredBookings.map((booking) => (
-            <motion.div
-              key={booking.id}
-              variants={itemVariants}
-              className="group"
-            >
-              <div className={`bg-white rounded-2xl overflow-hidden shadow-lg hover:shadow-2xl transition-all duration-300 border border-[#D6C7B1]/20 ${
-                selectedBooking === booking.id ? 'ring-2 ring-[#8BA889]' : ''
-              }`}>
-                <div className="flex flex-col md:flex-row">
-                  {/* Image */}
-                  <div className="md:w-48 h-48 md:h-auto relative overflow-hidden">
-                    <img 
-                      src={booking.image} 
-                      alt={booking.title} 
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
-                    <div className={`absolute top-4 right-4 px-3 py-1 rounded-full text-xs font-semibold text-white flex items-center gap-1 ${getStatusColor(booking.status)}`}>
-                      {getStatusIcon(booking.status)}
-                      {booking.status}
-                    </div>
-                  </div>
+        {isLoading ? (
+          <div className="flex justify-center py-20">
+            <Loader2 className="w-10 h-10 text-[#8BA889] animate-spin" />
+          </div>
+        ) : bookings.length === 0 ? (
+          <div className="text-center py-20 bg-white rounded-3xl border border-[#D6C7B1]/20">
+            <div className="w-20 h-20 bg-[#8BA889]/10 rounded-full flex items-center justify-center mx-auto mb-5">
+              <Compass className="w-9 h-9 text-[#8BA889]" />
+            </div>
+            <h3 className="text-2xl font-serif mb-2">No bookings yet</h3>
+            <p className="text-[#2D2D2D]/60 max-w-md mx-auto mb-6">
+              Select hotels and activities from a trip&apos;s Recommendations page or add a booking manually to track everything in one place.
+            </p>
+            <div className="flex justify-center gap-3">
+              <button
+                onClick={() => navigate('/trips')}
+                className="px-6 py-3 border-2 border-[#8BA889] text-[#4A5D4B] rounded-xl font-semibold text-sm"
+              >
+                Browse My Trips
+              </button>
+              <button
+                onClick={() => setShowAddModal(true)}
+                className="px-6 py-3 bg-gradient-to-r from-[#4A5D4B] to-[#8BA889] text-white rounded-xl font-semibold text-sm shadow"
+              >
+                + Add Booking
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {bookings.map((booking) => {
+              const Icon = TYPE_ICONS[booking.type] || Ticket;
+              const linkedTrip = typeof booking.tripId === 'object' ? booking.tripId : null;
 
-                  {/* Content */}
-                  <div className="flex-1 p-6">
-                    <div className="flex flex-col md:flex-row justify-between gap-4">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-2">
-                          <booking.icon className="w-5 h-5 text-[#8BA889]" />
-                          <span className="text-xs font-semibold uppercase tracking-wider text-[#8BA889]">
-                            {booking.type}
+              return (
+                <motion.div
+                  key={booking._id}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="bg-white rounded-2xl border border-[#D6C7B1]/25 p-5 shadow-sm hover:shadow-md transition-all"
+                >
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex items-start gap-4">
+                      <div className="w-12 h-12 rounded-xl bg-[#8BA889]/15 flex items-center justify-center shrink-0">
+                        <Icon className="w-6 h-6 text-[#4A5D4B]" />
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <h3 className="text-lg font-bold text-[#2D2D2D]">{booking.title}</h3>
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold capitalize ${getStatusBadge(booking.status)}`}>
+                            {getStatusIcon(booking.status)}
+                            {booking.status}
+                          </span>
+                          <span className="text-xs font-mono text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
+                            {booking.bookingRef}
                           </span>
                         </div>
-                        <h3 className="text-xl font-bold text-[#2D2D2D] mb-2">{booking.title}</h3>
-                        <p className="text-[#2D2D2D]/60 flex items-center gap-2 mb-3">
-                          <MapPin className="w-4 h-4" />
-                          {booking.details}
-                        </p>
-                        <div className="flex flex-wrap gap-4 text-sm">
-                          <div className="flex items-center gap-2">
-                            <Calendar className="w-4 h-4 text-[#8BA889]" />
-                            <span>{booking.date}</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Clock className="w-4 h-4 text-[#8BA889]" />
-                            <span>{booking.time}</span>
-                          </div>
-                          {booking.bookingRef && (
-                            <div className="flex items-center gap-2">
-                              <Receipt className="w-4 h-4 text-[#8BA889]" />
-                              <span className="font-mono text-xs">Ref: {booking.bookingRef}</span>
-                            </div>
+                        <div className="flex flex-wrap items-center gap-3 text-sm text-[#2D2D2D]/60">
+                          {booking.details && (
+                            <span className="flex items-center gap-1">
+                              <MapPin size={13} /> {booking.details}
+                            </span>
                           )}
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-2xl font-bold text-[#4A5D4B]">{booking.price}</p>
-                        <button
-                          onClick={() => setSelectedBooking(selectedBooking === booking.id ? null : booking.id)}
-                          className="mt-2 text-[#8BA889] hover:text-[#4A5D4B] transition-colors flex items-center gap-1 text-sm font-medium"
-                        >
-                          View Details
-                          <ChevronRight className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Expanded Details */}
-                <AnimatePresence>
-                  {selectedBooking === booking.id && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="border-t border-[#D6C7B1]/20 bg-gradient-to-r from-[#8BA889]/5 to-[#D6C7B1]/5"
-                    >
-                      <div className="p-6">
-                        <div className="grid md:grid-cols-3 gap-6">
-                          {/* Booking Details */}
-                          <div>
-                            <h4 className="font-semibold mb-3 flex items-center gap-2">
-                              <CheckCircle className="w-4 h-4 text-[#8BA889]" />
-                              Booking Details
-                            </h4>
-                            <div className="space-y-2 text-sm">
-                              {booking.seatNumber && (
-                                <div className="flex justify-between">
-                                  <span className="text-[#2D2D2D]/60">Seat Number:</span>
-                                  <span className="font-medium">{booking.seatNumber}</span>
-                                </div>
-                              )}
-                              {booking.gate && (
-                                <div className="flex justify-between">
-                                  <span className="text-[#2D2D2D]/60">Gate:</span>
-                                  <span className="font-medium">{booking.gate}</span>
-                                </div>
-                              )}
-                              {booking.boardingTime && (
-                                <div className="flex justify-between">
-                                  <span className="text-[#2D2D2D]/60">Boarding Time:</span>
-                                  <span className="font-medium">{booking.boardingTime}</span>
-                                </div>
-                              )}
-                              {booking.roomType && (
-                                <div className="flex justify-between">
-                                  <span className="text-[#2D2D2D]/60">Room Type:</span>
-                                  <span className="font-medium">{booking.roomType}</span>
-                                </div>
-                              )}
-                              {booking.bedType && (
-                                <div className="flex justify-between">
-                                  <span className="text-[#2D2D2D]/60">Bed Type:</span>
-                                  <span className="font-medium">{booking.bedType}</span>
-                                </div>
-                              )}
-                              {booking.duration && (
-                                <div className="flex justify-between">
-                                  <span className="text-[#2D2D2D]/60">Duration:</span>
-                                  <span className="font-medium">{booking.duration}</span>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Amenities / Includes */}
-                          {(booking.amenities || booking.includes) && (
-                            <div>
-                              <h4 className="font-semibold mb-3 flex items-center gap-2">
-                                <Star className="w-4 h-4 text-[#8BA889]" />
-                                {booking.type === 'hotel' ? 'Amenities' : 'What\'s Included'}
-                              </h4>
-                              <div className="flex flex-wrap gap-2">
-                                {(booking.amenities || booking.includes || []).map((item, idx) => (
-                                  <span key={idx} className="text-xs px-3 py-1 bg-white rounded-full shadow-sm border border-[#D6C7B1]/20">
-                                    {item}
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
+                          {booking.date && (
+                            <span className="flex items-center gap-1">
+                              <Calendar size={13} /> {booking.date} {booking.time ? `· ${booking.time}` : ''}
+                            </span>
                           )}
-
-                          {/* Actions */}
-                          <div>
-                            <h4 className="font-semibold mb-3 flex items-center gap-2">
-                              <MessageCircle className="w-4 h-4 text-[#8BA889]" />
-                              Quick Actions
-                            </h4>
-                            <div className="space-y-2">
-                              <button className="w-full px-4 py-2 bg-[#8BA889] text-white rounded-lg text-sm font-medium hover:bg-[#4A5D4B] transition-all flex items-center justify-center gap-2">
-                                <Phone className="w-4 h-4" />
-                                Contact Support
-                              </button>
-                              <button className="w-full px-4 py-2 border border-[#8BA889] text-[#4A5D4B] rounded-lg text-sm font-medium hover:bg-[#8BA889]/10 transition-all flex items-center justify-center gap-2">
-                                <Share2 className="w-4 h-4" />
-                                Share Booking
-                              </button>
-                              <button className="w-full px-4 py-2 border border-red-500 text-red-500 rounded-lg text-sm font-medium hover:bg-red-50 transition-all flex items-center justify-center gap-2">
-                                <RefreshCw className="w-4 h-4" />
-                                Request Modification
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Rating */}
-                        {booking.rating && (
-                          <div className="mt-4 pt-4 border-t border-[#D6C7B1]/20 flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <div className="flex gap-1">
-                                {[...Array(5)].map((_, i) => (
-                                  <Star key={i} className={`w-4 h-4 ${i < Math.floor(booking.rating) ? 'fill-yellow-400 text-yellow-400' : 'text-gray-300'}`} />
-                                ))}
-                              </div>
-                              <span className="text-sm font-medium">{booking.rating} / 5</span>
-                            </div>
-                            <button className="text-sm text-[#8BA889] hover:text-[#4A5D4B] transition-colors">
-                              Leave a Review
+                          {linkedTrip && (
+                            <button
+                              onClick={() => navigate(`/trip/${linkedTrip._id}`)}
+                              className="text-xs font-semibold text-[#4A5D4B] hover:underline"
+                            >
+                              Trip: {linkedTrip.destination} →
                             </button>
-                          </div>
+                          )}
+                        </div>
+                        {booking.notes && (
+                          <p className="text-xs text-[#2D2D2D]/70 mt-2 bg-[#FDFCFB] px-3 py-1.5 rounded-lg border border-gray-100">
+                            {booking.notes}
+                          </p>
                         )}
                       </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </motion.div>
-          ))}
-        </motion.div>
+                    </div>
 
-        {/* Empty State */}
-        {filteredBookings.length === 0 && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="text-center py-20"
-          >
-            <div className="w-32 h-32 bg-gradient-to-br from-[#8BA889]/10 to-[#D6C7B1]/10 rounded-full flex items-center justify-center mx-auto mb-6">
-              <Receipt className="w-12 h-12 text-[#8BA889]" />
-            </div>
-            <h3 className="text-2xl font-serif mb-2">No bookings found</h3>
-            <p className="text-[#2D2D2D]/60 mb-6">Start planning your next adventure</p>
-            <button className="btn-primary mx-auto">
-              Explore Destinations
-            </button>
-          </motion.div>
+                    <div className="flex flex-wrap items-center gap-3 md:justify-end">
+                      <div className="text-right mr-2">
+                        <p className="text-xl font-bold text-[#4A5D4B]">{formatMoney(booking.price, booking.currency)}</p>
+                        <p className="text-xs text-[#2D2D2D]/40 capitalize">{booking.type}</p>
+                      </div>
+
+                      {booking.status === 'pending' && (
+                        <button
+                          onClick={() => handleStatusChange(booking._id, 'confirmed')}
+                          className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700"
+                        >
+                          Confirm
+                        </button>
+                      )}
+                      {booking.status === 'confirmed' && (
+                        <button
+                          onClick={() => handleStatusChange(booking._id, 'completed')}
+                          className="px-3.5 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700"
+                        >
+                          Mark Used
+                        </button>
+                      )}
+                      {booking.status !== 'cancelled' && booking.status !== 'completed' && (
+                        <button
+                          onClick={() => handleStatusChange(booking._id, 'cancelled')}
+                          className="px-3.5 py-2 border border-red-200 text-red-600 rounded-xl text-xs font-semibold hover:bg-red-50"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setDeleteTarget(booking)}
+                        className="p-2 text-slate-400 hover:text-red-600 rounded-xl hover:bg-red-50 transition-colors"
+                        title="Delete booking"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              );
+            })}
+          </div>
         )}
       </div>
 
-      <style>{`
-        .btn-primary {
-          background: linear-gradient(135deg, #4A5D4B 0%, #8BA889 100%);
-          color: white;
-          padding: 0.75rem 1.5rem;
-          border-radius: 0.75rem;
-          font-weight: 600;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          gap: 0.5rem;
-          transition: all 0.3s ease;
-          border: none;
-          cursor: pointer;
-        }
-        .btn-primary:hover {
-          transform: translateY(-2px);
-          box-shadow: 0 10px 25px -5px rgba(74, 93, 75, 0.3);
-        }
-      `}</style>
+      {/* Add Booking Modal */}
+      <AnimatePresence>
+        {showAddModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setShowAddModal(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.95, y: 16 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.95, y: 16 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6"
+            >
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-xl font-bold text-[#2D2D2D]">Add Booking</h3>
+                <button onClick={() => setShowAddModal(false)} className="p-2 rounded-xl hover:bg-gray-100">
+                  <X size={18} />
+                </button>
+              </div>
+              <form onSubmit={handleCreateBooking} className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <select
+                    value={newBooking.type}
+                    onChange={(e) => setNewBooking({ ...newBooking, type: e.target.value as BookingType })}
+                    className="px-4 py-3 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#8BA889]"
+                  >
+                    <option value="flight">Flight</option>
+                    <option value="hotel">Hotel</option>
+                    <option value="activity">Activity</option>
+                    <option value="food">Dining</option>
+                    <option value="transport">Transport</option>
+                  </select>
+                  <select
+                    value={newBooking.tripId}
+                    onChange={(e) => setNewBooking({ ...newBooking, tripId: e.target.value })}
+                    className="px-4 py-3 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#8BA889]"
+                  >
+                    <option value="">No linked trip</option>
+                    {trips.map((t) => (
+                      <option key={t._id} value={t._id}>
+                        {t.destination}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <input
+                  required
+                  value={newBooking.title}
+                  onChange={(e) => setNewBooking({ ...newBooking, title: e.target.value })}
+                  placeholder="Title (e.g., Taj Resort Goa / IndiGo 6E-204)"
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#8BA889]"
+                />
+                <input
+                  value={newBooking.details}
+                  onChange={(e) => setNewBooking({ ...newBooking, details: e.target.value })}
+                  placeholder="Route or Location"
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#8BA889]"
+                />
+                <div className="grid grid-cols-2 gap-3">
+                  <input
+                    value={newBooking.date}
+                    onChange={(e) => setNewBooking({ ...newBooking, date: e.target.value })}
+                    placeholder="Date (e.g., Dec 20, 2026)"
+                    className="px-4 py-3 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#8BA889]"
+                  />
+                  <input
+                    value={newBooking.time}
+                    onChange={(e) => setNewBooking({ ...newBooking, time: e.target.value })}
+                    placeholder="Time (e.g., 10:30 AM)"
+                    className="px-4 py-3 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#8BA889]"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <input
+                    type="number"
+                    min={0}
+                    value={newBooking.price}
+                    onChange={(e) => setNewBooking({ ...newBooking, price: Number(e.target.value) })}
+                    placeholder="Price"
+                    className="px-4 py-3 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#8BA889]"
+                  />
+                  <select
+                    value={newBooking.currency}
+                    onChange={(e) => setNewBooking({ ...newBooking, currency: e.target.value })}
+                    className="px-4 py-3 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#8BA889]"
+                  >
+                    <option value="INR">INR (₹)</option>
+                    <option value="USD">USD ($)</option>
+                    <option value="EUR">EUR (€)</option>
+                  </select>
+                  <select
+                    value={newBooking.status}
+                    onChange={(e) => setNewBooking({ ...newBooking, status: e.target.value as BookingStatus })}
+                    className="px-4 py-3 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#8BA889]"
+                  >
+                    <option value="pending">Pending</option>
+                    <option value="confirmed">Confirmed</option>
+                  </select>
+                </div>
+                <input
+                  value={newBooking.notes}
+                  onChange={(e) => setNewBooking({ ...newBooking, notes: e.target.value })}
+                  placeholder="Booking notes or PNR (optional)"
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#8BA889]"
+                />
+                <div className="flex justify-end gap-2 pt-2">
+                  <button type="button" onClick={() => setShowAddModal(false)} className="px-5 py-2.5 border border-gray-200 rounded-xl text-sm font-semibold">
+                    Cancel
+                  </button>
+                  <button type="submit" disabled={isCreating} className="px-6 py-2.5 bg-[#4A5D4B] text-white rounded-xl text-sm font-semibold disabled:opacity-60">
+                    {isCreating ? 'Saving...' : 'Save Booking'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete Booking Confirmation Modal */}
+      <AnimatePresence>
+        {deleteTarget && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setDeleteTarget(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.95 }}
+              animate={{ scale: 1 }}
+              exit={{ scale: 0.95 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6"
+            >
+              <h3 className="text-lg font-bold text-[#2D2D2D] mb-2">Delete Booking?</h3>
+              <p className="text-sm text-[#2D2D2D]/70 mb-6">
+                Remove <strong>{deleteTarget.title}</strong> ({deleteTarget.bookingRef}) from your bookings?
+              </p>
+              <div className="flex justify-end gap-2">
+                <button onClick={() => setDeleteTarget(null)} className="px-4 py-2 border border-gray-200 rounded-xl text-sm font-semibold">
+                  Cancel
+                </button>
+                <button onClick={handleDeleteBooking} className="px-4 py-2 bg-red-600 text-white rounded-xl text-sm font-semibold">
+                  Delete
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

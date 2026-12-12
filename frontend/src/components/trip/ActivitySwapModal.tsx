@@ -1,9 +1,11 @@
 // components/trip/ActivitySwapModal.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Loader2, ArrowRightLeft, Clock, MapPin, Tag, CheckCircle2, Sparkles } from 'lucide-react';
 import { tripApi } from '../../apis/tripApi';
-import type { ActivityDetail } from '../../apis/tripApi';
+import type { ActivityDetail, ItineraryDayDetail, AlternativesResponse } from '../../apis/tripApi';
+
+type AlternativeItem = AlternativesResponse['alternatives'][number] & { id?: string };
 
 interface ActivitySwapModalProps {
   isOpen: boolean;
@@ -11,17 +13,30 @@ interface ActivitySwapModalProps {
   dayId: string;
   activityIndex: number;
   currentActivity: ActivityDetail;
-  onSwapComplete: (updatedDay: any) => void;
+  onSwapComplete: (updatedDay: ItineraryDayDetail) => void;
 }
 
 const ActivitySwapModal: React.FC<ActivitySwapModalProps> = ({
   isOpen, onClose, dayId, activityIndex, currentActivity, onSwapComplete
 }) => {
-  const [alternatives, setAlternatives] = useState<any[]>([]);
+  const [alternatives, setAlternatives] = useState<AlternativeItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSwapping, setIsSwapping] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const fetchAlternatives = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await tripApi.getAlternatives(dayId, activityIndex);
+      setAlternatives(data.alternatives || []);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load alternatives');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [dayId, activityIndex]);
 
   useEffect(() => {
     if (isOpen) {
@@ -32,28 +47,15 @@ const ActivitySwapModal: React.FC<ActivitySwapModalProps> = ({
       setSelectedId(null);
       setError(null);
     };
-  }, [isOpen, dayId, activityIndex]);
+  }, [isOpen, fetchAlternatives]);
 
-  const fetchAlternatives = async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const data = await tripApi.getAlternatives(dayId, activityIndex);
-      setAlternatives(data.alternatives || []);
-    } catch (err: any) {
-      setError(err.message || 'Failed to load alternatives');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleSwap = async (alt: any) => {
+  const handleSwap = async (alt: AlternativeItem) => {
     setIsSwapping(true);
     setSelectedId(alt.id || alt.title);
     try {
       const updatedDay = await tripApi.replaceActivity(dayId, activityIndex, {
         time: alt.time || currentActivity.time,
-        title: alt.title || alt.name,
+        title: alt.title || alt.name || 'Activity',
         description: alt.description,
         location: alt.location || '',
         category: alt.category || currentActivity.category,
@@ -62,8 +64,8 @@ const ActivitySwapModal: React.FC<ActivitySwapModalProps> = ({
       });
       onSwapComplete(updatedDay);
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'Failed to swap activity');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to swap activity');
     } finally {
       setIsSwapping(false);
       setSelectedId(null);
@@ -166,7 +168,7 @@ const ActivitySwapModal: React.FC<ActivitySwapModalProps> = ({
                                 <Clock size={12} /> {alt.duration}
                               </span>
                             )}
-                            {(alt.estimatedCost > 0 || alt.price > 0) && (
+                            {(alt.estimatedCost > 0 || (alt.price ?? 0) > 0) && (
                               <span className="flex items-center gap-1 text-xs text-slate-400">
                                 <Tag size={12} /> ₹{(alt.estimatedCost || alt.price || 0).toLocaleString()}
                               </span>

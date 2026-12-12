@@ -1,12 +1,15 @@
 import mongoose from 'mongoose';
 import { ItineraryRepository } from '../database/repositories/itinerary.repository.js';
-import { TripModel } from '../database/models/trip.model.js';
+import { ItineraryModel } from '../database/models/itinerary.model.js';
 
 export class ItineraryService {
     public static async saveGeneratedItinerary(tripId: string, startDateStr: string, aiDays: any[]) {
         console.log(`\n💾 [Service: Itinerary] Formatting and saving ${aiDays.length} days to database...`);
         
         const baseDate = new Date(startDateStr);
+
+        // Idempotent: clear any partial/prior days for this tripId before inserting
+        await ItineraryModel.deleteMany({ tripId });
         
         // 1. Map the LLM output to the Mongoose Schema
         const itinerariesToSave = aiDays.map((dayData: any) => {

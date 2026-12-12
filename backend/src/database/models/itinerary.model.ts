@@ -1,4 +1,3 @@
-// src/database/models/itinerary.model.ts
 import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IActivity {
@@ -9,6 +8,9 @@ export interface IActivity {
   category: string;
   estimatedCost: number;
   aiGenerated: boolean;
+  completed?: boolean;
+  notes?: string;
+  bookingId?: mongoose.Types.ObjectId;
 }
 
 export interface IWeather {
@@ -31,34 +33,39 @@ export interface IItinerary extends Document {
 
 const ItinerarySchema: Schema = new Schema(
   {
-    tripId: { type: Schema.Types.ObjectId, ref: 'Trip', required: true },
+    tripId: { type: Schema.Types.ObjectId, ref: 'Trip', required: true, index: true },
     dayNumber: { type: Number, required: true },
     date: { type: Date, required: true },
     activities: [
       {
         time: { type: String, required: true },
         title: { type: String, required: true },
-        description: { type: String },
-        location: { type: String },
+        description: { type: String, default: '' },
+        location: { type: String, default: '' },
         category: { type: String, default: 'other' },
         estimatedCost: { type: Number, default: 0 },
-        aiGenerated: { type: Boolean, default: true }
-      }
+        aiGenerated: { type: Boolean, default: true },
+        completed: { type: Boolean, default: false },
+        notes: { type: String, default: '' },
+        bookingId: { type: Schema.Types.ObjectId, ref: 'Booking', required: false },
+      },
     ],
     weather: {
       type: {
         condition: { type: String },
         tempHigh: { type: Number },
         tempLow: { type: Number },
-        icon: { type: String }
+        icon: { type: String },
       },
-      required: false
+      required: false,
     },
-    dailyBudget: { type: Number, default: 0 }
+    dailyBudget: { type: Number, default: 0 },
   },
-  { 
-    timestamps: true 
+  {
+    timestamps: true,
   }
 );
+
+ItinerarySchema.index({ tripId: 1, dayNumber: 1 });
 
 export const ItineraryModel = mongoose.model<IItinerary>('Itinerary', ItinerarySchema);

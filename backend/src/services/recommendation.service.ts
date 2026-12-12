@@ -1,5 +1,6 @@
 import { TripModel } from '../database/models/trip.model.js';
 import { serverRegistry } from '../mcp/registry/server.registry.js';
+import { AgentsService } from './agents.service.js';
 
 export interface HotelRecommendation {
   id: string;
@@ -37,10 +38,13 @@ export class RecommendationService {
     const destination = trip.destination;
     console.log(`\n🔍 [RecommendationService] Fetching recommendations for: ${destination}`);
 
-    // 2. Call both MCP servers in parallel
-    const [hotelsRaw, activitiesRaw] = await Promise.allSettled([
+    // 2. Call hotels, activities, and events MCP servers in parallel
+    const startDate = trip.start_date.toISOString().split('T')[0];
+    const endDate = trip.endDate.toISOString().split('T')[0];
+    const [hotelsRaw, activitiesRaw, eventsEnv] = await Promise.allSettled([
       serverRegistry.hotels.searchHotels(destination),
       serverRegistry.activities.searchActivities(destination),
+      AgentsService.runEventsAgent({ destination, startDate, endDate }),
     ]);
 
     // 3. Parse hotel results
@@ -49,7 +53,10 @@ export class RecommendationService {
     // 4. Parse activity results
     const activities = this.parseActivities(activitiesRaw, destination);
 
-    console.log(`✅ [RecommendationService] Found ${hotels.length} hotels, ${activities.length} activities`);
+    // 5. Extract local events
+    const events = eventsEnv.status === 'fulfilled' ? eventsEnv.value.data.events : [];
+
+    console.log(`✅ [RecommendationService] Found ${hotels.length} hotels, ${activities.length} activities, ${events.length} events`);
 
     return {
       trip: {
@@ -63,6 +70,7 @@ export class RecommendationService {
       },
       hotels,
       activities,
+      events,
     };
   }
 

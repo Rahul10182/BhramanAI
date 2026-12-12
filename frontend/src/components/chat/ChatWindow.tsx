@@ -190,15 +190,24 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
                       ))}
                   </div>
 
-                  {/* View Full Trip CTA */}
+                  {/* View Full Trip & Recommendations CTAs */}
                   {tripId && (
-                    <div className="px-6 py-4 border-t border-[#D6C7B1]/20 bg-[#FDFCFB]">
+                    <div className="px-6 py-4 border-t border-[#D6C7B1]/20 bg-[#FDFCFB] flex flex-col sm:flex-row gap-3">
                       <button
+                        type="button"
                         onClick={() => navigate(`/trip/${tripId}`)}
-                        className="w-full py-3 bg-gradient-to-r from-[#4A5D4B] to-[#8BA889] text-white rounded-xl font-semibold text-sm hover:shadow-lg hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-2"
+                        className="flex-1 py-3 bg-gradient-to-r from-[#4A5D4B] to-[#8BA889] text-white rounded-xl font-semibold text-sm hover:shadow-lg hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <Sparkles size={16} />
                         View Your Full Trip →
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/recommendations/${tripId}`)}
+                        className="py-3 px-5 bg-white border border-[#D6C7B1]/50 text-[#2D2D2D] rounded-xl font-semibold text-sm hover:bg-[#8BA889]/10 hover:border-[#8BA889]/50 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        Hotels &amp; Flights
+                        <ArrowRight size={15} />
                       </button>
                     </div>
                   )}

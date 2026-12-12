@@ -1,20 +1,15 @@
-import { BaseMCPClient } from './mcp.client.js';
+import { BaseMCPClient, buildMcpArgs } from './mcp.client.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-// Recreate __dirname for ES Modules
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export class HotelMCPClient extends BaseMCPClient {
     constructor() {
-        // Now __dirname will work perfectly!
         const serverPath = path.resolve(__dirname, '../../../../mcp-servers/hotels-mcp/dist/server.js');
         const envPath = path.resolve(__dirname, '../../../../mcp-servers/hotels-mcp/.env');
-        super('hotels', 'node', [
-            `--env-file=${envPath}`, 
-            serverPath
-        ]);
+        super('hotels', 'node', buildMcpArgs(serverPath, envPath));
     }
 
     public async searchHotels(location: string, checkIn?: string, checkOut?: string, guests?: number) {

@@ -2,6 +2,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { User, Compass } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
 import type { ChatMessageProps } from '../../types/chat.types';
 
 const ChatMessage: React.FC<ChatMessageProps> = ({ message, index }) => {
@@ -23,9 +24,13 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, index }) => {
             <div className="flex flex-col gap-1 max-w-[80%]">
                 <div className={`px-4 py-3 rounded-2xl text-sm leading-relaxed ${message.role === 'user'
                     ? 'bg-[#4A5D4B] text-white rounded-tr-sm'
-                    : 'bg-white border border-[#D6C7B1]/30 text-[#2D2D2D] rounded-tl-sm shadow-sm'
+                    : 'bg-white border border-[#D6C7B1]/30 text-[#2D2D2D] rounded-tl-sm shadow-sm prose prose-sm max-w-none prose-p:my-1 prose-ul:my-1 prose-li:my-0 prose-headings:my-2'
                     }`}>
-                    {message.content}
+                    {message.role === 'user' ? (
+                        message.content
+                    ) : (
+                        <ReactMarkdown>{message.content}</ReactMarkdown>
+                    )}
                 </div>
                 <span className={`text-[10px] text-[#2D2D2D]/30 px-1 ${message.role === 'user' ? 'text-right' : ''}`}>
                     {formatTime(message.timestamp)}

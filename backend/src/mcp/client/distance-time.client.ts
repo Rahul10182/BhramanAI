@@ -1,20 +1,15 @@
-import { BaseMCPClient } from './mcp.client.js';
+import { BaseMCPClient, buildMcpArgs } from './mcp.client.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-// ES Module fix for __dirname
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export class DistanceTimeMCPClient extends BaseMCPClient {
     constructor() {
-        // Ensure this path matches the folder name where you created the new server
         const serverPath = path.resolve(__dirname, '../../../../mcp-servers/distance-time-mcp/build/server.js');
         const envPath = path.resolve(__dirname, '../../../../mcp-servers/distance-time-mcp/.env');
-        super('distance-time', 'node', [
-            `--env-file=${envPath}`, 
-            serverPath
-        ]);
+        super('distance-time', 'node', buildMcpArgs(serverPath, envPath));
     }
 
     /**

@@ -2,23 +2,40 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import { UserModel } from '../../database/models/user.model.js';
 
+const formatSafeUser = (user: any) => ({
+  id: user._id.toString(),
+  _id: user._id.toString(),
+  name: user.name,
+  email: user.email,
+  avatar: user.avatar || null,
+  provider: user.provider,
+  phone: user.phone || null,
+  location: user.location || null,
+  bio: user.bio || null,
+  travelStyle: user.travelStyle || [],
+  languages: user.languages || [],
+  createdAt: user.createdAt,
+});
+
 // Local Register
 export const register = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, email, password } = req.body;
-    
-    const existingUser = await UserModel.findOne({ email });
+    const { name, email, password, phone } = req.body;
+    const normalizedEmail = email.toLowerCase().trim();
+
+    const existingUser = await UserModel.findOne({ email: normalizedEmail });
     if (existingUser) {
       res.status(400).json({ error: 'Email already exists' });
       return;
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
-    const user = await UserModel.create({ 
-      name, 
-      email, 
+    const user = await UserModel.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      phone: phone?.trim() || null,
       password: passwordHash,
-      provider: 'local'
+      provider: 'local',
     });
 
     req.login(user, (err) => {
@@ -26,7 +43,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
         res.status(500).json({ error: 'Login failed' });
         return;
       }
-      res.status(201).json({ id: user._id, name: user.name, email: user.email });
+      res.status(201).json(formatSafeUser(user));
     });
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
@@ -37,14 +54,15 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 export const login = async (req: Request, res: Response): Promise<void> => {
   try {
     const { email, password } = req.body;
-    
-    const user = await UserModel.findOne({ email }).select('+password');
+    const normalizedEmail = email.toLowerCase().trim();
+
+    const user = await UserModel.findOne({ email: normalizedEmail }).select('+password');
     if (!user) {
       res.status(400).json({ error: 'Invalid credentials' });
       return;
     }
 
-    if (user.provider === 'google') {
+    if (user.provider === 'google' && !user.password) {
       res.status(400).json({ error: 'Please sign in with Google' });
       return;
     }
@@ -60,7 +78,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         res.status(500).json({ error: 'Login failed' });
         return;
       }
-      res.status(200).json({ id: user._id, fullName: user.name, email: user.email });
+      res.status(200).json(formatSafeUser(user));
     });
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
@@ -70,7 +88,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 // Get current user
 export const getCurrentUser = (req: Request, res: Response): void => {
   if (req.user) {
-    res.json({ success: true, user: req.user });
+    res.json({ success: true, user: formatSafeUser(req.user) });
   } else {
     res.status(401).json({ success: false, message: 'Not authenticated' });
   }
@@ -82,17 +100,20 @@ export const logout = (req: Request, res: Response): void => {
     if (err) {
       res.status(500).json({ success: false, message: 'Logout failed' });
     } else {
-      res.json({ success: true, message: 'Logged out successfully' });
+      req.session.destroy(() => {
+        res.clearCookie('connect.sid');
+        res.json({ success: true, message: 'Logged out successfully' });
+      });
     }
   });
 };
 
 // Google Auth Success Redirect
 export const googleAuthSuccess = (req: Request, res: Response): void => {
-  res.redirect(`${process.env.FRONTEND_URL}/auth/success`);
+  res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/auth/success`);
 };
 
 // Google Auth Failure
 export const googleAuthFailure = (req: Request, res: Response): void => {
-  res.redirect(`${process.env.FRONTEND_URL}/login`);
+  res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/login`);
 };

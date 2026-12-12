@@ -3,47 +3,58 @@ import { HotelMCPClient } from '../client/hotel.client.js';
 import { WeatherMCPClient } from '../client/weather.client.js';
 import { CurrencyMCPClient } from '../client/currency.client.js';
 import { ActivityMCPClient } from '../client/activity.client.js';
-// 1. Import the new client
-import { DistanceTimeMCPClient } from '../client/distance-time.client.js'; 
+import { DistanceTimeMCPClient } from '../client/distance-time.client.js';
+import { EventMCPClient } from '../client/events.client.js';
 
 class ServerRegistry {
-    public flights: FlightMCPClient;
-    public hotels: HotelMCPClient;
-    public weather: WeatherMCPClient;
-    public currency: CurrencyMCPClient;
-    public activities: ActivityMCPClient;
-    // 2. Declare the new property
-    public distanceTime: DistanceTimeMCPClient; 
+  public flights: FlightMCPClient;
+  public hotels: HotelMCPClient;
+  public weather: WeatherMCPClient;
+  public currency: CurrencyMCPClient;
+  public activities: ActivityMCPClient;
+  public distanceTime: DistanceTimeMCPClient;
+  public events: EventMCPClient;
 
-    constructor() {
-        this.flights = new FlightMCPClient();
-        this.hotels = new HotelMCPClient();
-        this.weather = new WeatherMCPClient();
-        this.currency = new CurrencyMCPClient();
-        this.activities = new ActivityMCPClient();
-        // 3. Instantiate the client
-        this.distanceTime = new DistanceTimeMCPClient(); 
-    }
+  constructor() {
+    this.flights = new FlightMCPClient();
+    this.hotels = new HotelMCPClient();
+    this.weather = new WeatherMCPClient();
+    this.currency = new CurrencyMCPClient();
+    this.activities = new ActivityMCPClient();
+    this.distanceTime = new DistanceTimeMCPClient();
+    this.events = new EventMCPClient();
+  }
 
-    public async initializeAll(): Promise<void> {
-        console.log('[MCP] Booting up BhramanAI tool servers...');
-        
-        try {
-            await Promise.all([
-                this.flights.connect(),
-                this.hotels.connect(),
-                this.weather.connect(),
-                this.currency.connect(),
-                this.activities.connect(),
-                // 4. Connect the client during boot up
-                this.distanceTime.connect() 
-            ]);
-            console.log('[MCP] All tool servers connected and ready.');
-        } catch (error) {
-            console.error('[MCP] Critical failure during server initialization.', error);
-            process.exit(1); 
-        }
-    }
+  public async initializeAll(): Promise<void> {
+    console.log('[MCP] Booting up BhramanAI tool servers...');
+
+    const servers = [
+      { name: 'flights', client: this.flights },
+      { name: 'hotels', client: this.hotels },
+      { name: 'weather', client: this.weather },
+      { name: 'currency', client: this.currency },
+      { name: 'activities', client: this.activities },
+      { name: 'distanceTime', client: this.distanceTime },
+      { name: 'events', client: this.events },
+    ];
+
+    const results = await Promise.allSettled(servers.map((s) => s.client.connect()));
+
+    let connectedCount = 0;
+    results.forEach((result, idx) => {
+      const serverName = servers[idx]?.name || 'unknown';
+      if (result.status === 'fulfilled') {
+        connectedCount += 1;
+      } else {
+        console.warn(
+          `⚠️ [MCP] ${serverName} MCP failed to connect (degraded fallback mode):`,
+          result.reason?.message || result.reason
+        );
+      }
+    });
+
+    console.log(`[MCP] Connected ${connectedCount}/${servers.length} tool servers.`);
+  }
 }
 
 export const serverRegistry = new ServerRegistry();

@@ -1,5 +1,13 @@
+import fs from "fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+
+export function buildMcpArgs(serverPath: string, envPath?: string): string[] {
+    if (envPath && fs.existsSync(envPath)) {
+        return [`--env-file=${envPath}`, serverPath];
+    }
+    return [serverPath];
+}
 
 export class BaseMCPClient {
     public client: Client;
@@ -8,7 +16,7 @@ export class BaseMCPClient {
 
     constructor(serverName: string, command: string, args: string[]) {
         this.serverName = serverName;
-        
+
         this.transport = new StdioClientTransport({
             command,
             args,

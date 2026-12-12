@@ -1,6 +1,5 @@
-// frontend/src/apis/authApi.ts
-
-const API_URL = 'http://localhost:3000/api';
+import { API_BASE } from '../config/api.config';
+const API_URL = API_BASE;
 
 export interface User {
   id: string;
@@ -23,6 +22,7 @@ export interface ProfileUpdateData {
   bio?: string;
   travelStyle?: string[];
   languages?: string[];
+  avatar?: string;
 }
 
 export interface LoginCredentials {
@@ -32,7 +32,7 @@ export interface LoginCredentials {
 }
 
 export interface RegisterData {
-  name: string;  // Changed from fullName to name
+  name: string;
   email: string;
   phone?: string;
   password: string;
@@ -40,9 +40,9 @@ export interface RegisterData {
 
 class AuthApi {
   private static instance: AuthApi;
-  
+
   private constructor() {}
-  
+
   static getInstance(): AuthApi {
     if (!AuthApi.instance) {
       AuthApi.instance = new AuthApi();
@@ -50,31 +50,27 @@ class AuthApi {
     return AuthApi.instance;
   }
 
-  // Helper to map raw backend user to our User interface
-  private mapUser(data: any): User {
+  private mapUser(data: Record<string, unknown>): User {
     return {
-      id: data._id || data.id,
-      email: data.email,
-      name: data.name,
-      avatar: data.avatar,
-      provider: data.provider,
-      phone: data.phone,
-      location: data.location,
-      bio: data.bio,
-      travelStyle: data.travelStyle,
-      languages: data.languages,
-      createdAt: data.createdAt,
+      id: String(data._id || data.id || ''),
+      email: String(data.email || ''),
+      name: data.name as string | undefined,
+      avatar: data.avatar as string | undefined,
+      provider: data.provider as 'local' | 'google' | undefined,
+      phone: data.phone as string | undefined,
+      location: data.location as string | undefined,
+      bio: data.bio as string | undefined,
+      travelStyle: data.travelStyle as string[] | undefined,
+      languages: data.languages as string[] | undefined,
+      createdAt: data.createdAt as string | undefined,
     };
   }
 
-  // Login with email/password
   async login(credentials: LoginCredentials): Promise<{ success: boolean; user?: User; error?: string }> {
     try {
       const response = await fetch(`${API_URL}/auth/login`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: credentials.email,
           password: credentials.password,
@@ -85,77 +81,57 @@ class AuthApi {
       const data = await response.json();
 
       if (response.ok && data.success !== false) {
-        const user: User = {
-          id: data.id,
-          email: data.email,
-          name: data.name,
-        };
-        
+        const user = this.mapUser(data);
         localStorage.setItem('user', JSON.stringify(user));
-        
         return { success: true, user };
-      } else {
-        return { success: false, error: data.error || 'Login failed' };
       }
+      return { success: false, error: data.error || 'Login failed' };
     } catch (error) {
       console.error('Login error:', error);
       return { success: false, error: 'Network error - Make sure backend is running' };
     }
   }
 
-  // Register new user
   async register(userData: RegisterData): Promise<{ success: boolean; user?: User; error?: string }> {
     try {
-      const payload = {
-        name: userData.name,
-        email: userData.email,
-        password: userData.password,
-        phone: userData.phone
-      };
-      
-      console.log('Sending registration payload:', payload);
-      
       const response = await fetch(`${API_URL}/auth/register`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: userData.name,
+          email: userData.email,
+          password: userData.password,
+          phone: userData.phone,
+        }),
         credentials: 'include',
       });
 
       const data = await response.json();
-      console.log('Registration response:', data);
 
       if (response.ok) {
-        const user: User = {
-          id: data.id,
-          email: data.email,
-          name: data.name,
-        };
-        
+        const user = this.mapUser(data);
         localStorage.setItem('user', JSON.stringify(user));
-        
         return { success: true, user };
-      } else {
-        return { success: false, error: data.error || 'Registration failed' };
       }
+      return { success: false, error: data.error || 'Registration failed' };
     } catch (error) {
       console.error('Registration error:', error);
       return { success: false, error: 'Network error - Make sure backend is running' };
     }
   }
 
-  // Get current user from session
   async getCurrentUser(): Promise<{ success: boolean; user?: User; error?: string }> {
     try {
       const response = await fetch(`${API_URL}/auth/me`, {
         method: 'GET',
         credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
       });
+
+      if (response.status === 401 || response.status === 403) {
+        localStorage.removeItem('user');
+        return { success: false, error: 'Not authenticated' };
+      }
 
       const data = await response.json();
 
@@ -163,58 +139,44 @@ class AuthApi {
         const user = this.mapUser(data.user);
         localStorage.setItem('user', JSON.stringify(user));
         return { success: true, user };
-      } else {
-        const storedUser = localStorage.getItem('user');
-        if (storedUser) {
-          return { success: true, user: JSON.parse(storedUser) };
-        }
-        return { success: false, error: 'Not authenticated' };
       }
+
+      localStorage.removeItem('user');
+      return { success: false, error: 'Not authenticated' };
     } catch (error) {
       console.error('Get user error:', error);
-      const storedUser = localStorage.getItem('user');
-      if (storedUser) {
-        return { success: true, user: JSON.parse(storedUser) };
-      }
       return { success: false, error: 'Network error' };
     }
   }
 
-  // Get full profile from /api/v1/users/me
   async getFullProfile(): Promise<{ success: boolean; user?: User; error?: string }> {
     try {
       const response = await fetch(`${API_URL}/v1/users/me`, {
         method: 'GET',
         credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
       });
 
-      const data = await response.json();
+      const result = await response.json();
 
-      if (response.ok && data.success) {
-        const user = this.mapUser(data.user);
+      if (response.ok && result.success) {
+        const user = this.mapUser(result.user);
         localStorage.setItem('user', JSON.stringify(user));
         return { success: true, user };
-      } else {
-        return { success: false, error: data.error || 'Failed to fetch profile' };
       }
+      return { success: false, error: result.error || 'Failed to fetch profile' };
     } catch (error) {
       console.error('Get profile error:', error);
       return { success: false, error: 'Network error' };
     }
   }
 
-  // Update profile via PUT /api/v1/users/me
   async updateProfile(data: ProfileUpdateData): Promise<{ success: boolean; user?: User; error?: string }> {
     try {
       const response = await fetch(`${API_URL}/v1/users/me`, {
         method: 'PUT',
         credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       });
 
@@ -224,16 +186,14 @@ class AuthApi {
         const user = this.mapUser(result.user);
         localStorage.setItem('user', JSON.stringify(user));
         return { success: true, user };
-      } else {
-        return { success: false, error: result.error || 'Update failed' };
       }
+      return { success: false, error: result.error || 'Update failed' };
     } catch (error) {
       console.error('Update profile error:', error);
       return { success: false, error: 'Network error' };
     }
   }
 
-  // Logout user
   async logout(): Promise<{ success: boolean; error?: string }> {
     try {
       const response = await fetch(`${API_URL}/auth/logout`, {
@@ -242,12 +202,11 @@ class AuthApi {
       });
 
       localStorage.removeItem('user');
-      
+
       if (response.ok) {
         return { success: true };
-      } else {
-        return { success: false, error: 'Logout failed' };
       }
+      return { success: false, error: 'Logout failed' };
     } catch (error) {
       console.error('Logout error:', error);
       localStorage.removeItem('user');
@@ -255,26 +214,27 @@ class AuthApi {
     }
   }
 
-  // Google OAuth login
   googleLogin(): void {
     window.location.href = `${API_URL}/auth/google`;
   }
 
-  // Check if user is authenticated
   isAuthenticated(): boolean {
     return localStorage.getItem('user') !== null;
   }
 
-  // Get stored user
   getStoredUser(): User | null {
     const user = localStorage.getItem('user');
-    return user ? JSON.parse(user) : null;
+    if (!user) return null;
+    try {
+      return JSON.parse(user);
+    } catch {
+      return null;
+    }
   }
 
-  // Get recommendations for a trip
-  async getRecommendations(tripId: string): Promise<{ success: boolean; data?: any; error?: string }> {
+  async getRecommendations(tripId: string): Promise<{ success: boolean; data?: Record<string, unknown>; error?: string }> {
     try {
-      const response = await fetch(`${API_URL}/v1/recommendations/public/${tripId}`, {
+      const response = await fetch(`${API_URL}/v1/recommendations/${tripId}`, {
         method: 'GET',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -284,9 +244,8 @@ class AuthApi {
 
       if (response.ok && result.success) {
         return { success: true, data: result };
-      } else {
-        return { success: false, error: result.error || 'Failed to fetch recommendations' };
       }
+      return { success: false, error: result.error || 'Failed to fetch recommendations' };
     } catch (error) {
       console.error('Recommendations error:', error);
       return { success: false, error: 'Network error' };

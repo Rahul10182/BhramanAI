@@ -2,12 +2,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   User, Mail, Phone, MapPin, Calendar, Edit2, Camera,
-  Globe, Settings, Bell, Lock, LogOut,
+  Globe, Settings, Lock, LogOut,
   ChevronRight, Share2, X
 } from 'lucide-react';
 import { authApi } from '../../apis/authApi';
-import type { User as UserType } from '../../apis/authApi';
+import type { User as UserType, ProfileUpdateData } from '../../apis/authApi';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/auth-context';
+import { useToast } from '../../context/toast-context';
 
 const ProfilePage: React.FC = () => {
   const [activeTab, setActiveTab] = useState('overview');
@@ -17,28 +19,38 @@ const ProfilePage: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [formData, setFormData] = useState({
-    name: '', phone: '', location: '', bio: '',
+    name: '', phone: '', location: '', bio: '', travelStyleText: '', languagesText: '',
   });
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
+  const { logout, setUser: setGlobalUser } = useAuth();
+  const toast = useToast();
 
-  useEffect(() => { loadUser(); }, []);
-
-  const loadUser = async () => {
-    setIsLoading(true);
-    let result = await authApi.getFullProfile();
-    if (!result.success) result = await authApi.getCurrentUser();
-    if (result.success && result.user) setUser(result.user);
-    else setUser(null);
-    setIsLoading(false);
-  };
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      let result = await authApi.getFullProfile();
+      if (!result.success) result = await authApi.getCurrentUser();
+      if (!active) return;
+      if (result.success && result.user) setUser(result.user);
+      else setUser(null);
+      setIsLoading(false);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const openEditModal = () => {
     if (user) {
       setFormData({
-        name: user.name || '', phone: user.phone || '',
-        location: user.location || '', bio: user.bio || '',
+        name: user.name || '',
+        phone: user.phone || '',
+        location: user.location || '',
+        bio: user.bio || '',
+        travelStyleText: (user.travelStyle || []).join(', '),
+        languagesText: (user.languages || []).join(', '),
       });
       setAvatarPreview(null);
       setSaveError('');
@@ -57,15 +69,32 @@ const ProfilePage: React.FC = () => {
 
   const handleSave = async () => {
     setIsSaving(true); setSaveError('');
-    const payload: any = { ...formData };
+    const payload: ProfileUpdateData = {
+      name: formData.name,
+      phone: formData.phone,
+      location: formData.location,
+      bio: formData.bio,
+      travelStyle: formData.travelStyleText.split(',').map((s) => s.trim()).filter(Boolean),
+      languages: formData.languagesText.split(',').map((s) => s.trim()).filter(Boolean),
+    };
     if (avatarPreview) payload.avatar = avatarPreview;
     const result = await authApi.updateProfile(payload);
-    if (result.success && result.user) { setUser(result.user); setIsEditing(false); }
-    else setSaveError(result.error || 'Failed to save');
+    if (result.success && result.user) {
+      setUser(result.user);
+      setGlobalUser(result.user);
+      setIsEditing(false);
+      toast.success('Profile updated');
+    } else {
+      setSaveError(result.error || 'Failed to save');
+    }
     setIsSaving(false);
   };
 
-  const handleLogout = async () => { await authApi.logout(); navigate('/'); };
+  const handleLogout = async () => {
+    await logout();
+    toast.info('Signed out');
+    navigate('/');
+  };
 
   const getJoinDate = () => {
     if (!user?.createdAt) return 'Recently';
@@ -73,9 +102,6 @@ const ProfilePage: React.FC = () => {
   };
 
   const tabs = ['overview', 'settings'];
-  const settingsItems = [
-    { icon: Bell, label: 'Notifications', desc: 'Manage preferences' },
-  ];
 
   if (isLoading) {
     return (
@@ -244,20 +270,18 @@ const ProfilePage: React.FC = () => {
                   <Settings size={24} className="text-[#8BA889]" /> Account Settings
                 </h3>
                 <div className="space-y-3">
-                  {settingsItems.map((item, idx) => (
-                    <div key={idx} className="flex items-center justify-between p-4 bg-white border border-gray-100 hover:border-[#8BA889]/30 hover:shadow-md rounded-2xl cursor-pointer transition-all group">
-                      <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 bg-[#8BA889]/10 group-hover:bg-[#8BA889]/20 rounded-xl flex items-center justify-center transition-colors">
-                          <item.icon size={22} className="text-[#4A5D4B]" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-[#2D2D2D] text-lg">{item.label}</p>
-                          <p className="text-sm text-[#2D2D2D]/60">{item.desc}</p>
-                        </div>
+                  <div onClick={openEditModal} className="flex items-center justify-between p-4 bg-white border border-gray-100 hover:border-[#8BA889]/30 hover:shadow-md rounded-2xl cursor-pointer transition-all group">
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 bg-[#8BA889]/10 group-hover:bg-[#8BA889]/20 rounded-xl flex items-center justify-center transition-colors">
+                        <Edit2 size={22} className="text-[#4A5D4B]" />
                       </div>
-                      <ChevronRight size={20} className="text-[#2D2D2D]/40 group-hover:text-[#4A5D4B]" />
+                      <div>
+                        <p className="font-bold text-[#2D2D2D] text-lg">Edit Profile &amp; Preferences</p>
+                        <p className="text-sm text-[#2D2D2D]/60">Update name, bio, travel styles, and languages</p>
+                      </div>
                     </div>
-                  ))}
+                    <ChevronRight size={20} className="text-[#2D2D2D]/40 group-hover:text-[#4A5D4B]" />
+                  </div>
                   <div onClick={handleLogout} className="flex items-center justify-between p-4 bg-red-50/50 border border-red-100 hover:border-red-200 hover:shadow-md rounded-2xl cursor-pointer transition-all group mt-6">
                     <div className="flex items-center gap-4">
                       <div className="w-12 h-12 bg-red-100 group-hover:bg-red-200 rounded-xl flex items-center justify-center transition-colors">
@@ -277,20 +301,25 @@ const ProfilePage: React.FC = () => {
                   <Share2 size={24} className="text-[#8BA889]" /> Connected Accounts
                 </h3>
                 <div className="space-y-4">
-                  {['Google'].map((social, idx) => (
-                    <div key={idx} className="flex items-center justify-between p-5 bg-white border border-gray-100 rounded-2xl shadow-sm">
-                      <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 bg-gray-50 rounded-xl flex items-center justify-center font-bold text-xl text-[#2D2D2D]">{social[0]}</div>
-                        <div>
-                          <span className="font-bold text-[#2D2D2D] block">{social}</span>
-                          <span className="text-sm text-gray-500">{social === 'Google' && user.provider === 'google' ? 'Connected' : 'Not connected'}</span>
-                        </div>
+                  <div className="flex items-center justify-between p-5 bg-white border border-gray-100 rounded-2xl shadow-sm">
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 bg-gray-50 rounded-xl flex items-center justify-center font-bold text-xl text-[#2D2D2D]">G</div>
+                      <div>
+                        <span className="font-bold text-[#2D2D2D] block">Google &amp; Calendar Sync</span>
+                        <span className="text-sm text-gray-500">{user.provider === 'google' ? 'Connected' : 'Not connected'}</span>
                       </div>
-                      <button className="px-5 py-2 text-sm font-bold bg-gray-50 text-[#2D2D2D] rounded-xl hover:bg-gray-100 transition-colors">
-                        {social === 'Google' && user.provider === 'google' ? 'Connected' : 'Connect'}
-                      </button>
                     </div>
-                  ))}
+                    {user.provider === 'google' ? (
+                      <span className="px-5 py-2 text-sm font-bold bg-emerald-50 text-emerald-700 rounded-xl">Connected</span>
+                    ) : (
+                      <button
+                        onClick={() => authApi.googleLogin()}
+                        className="px-5 py-2 text-sm font-bold bg-[#4A5D4B] text-white rounded-xl hover:bg-[#3b4b3c] transition-colors"
+                      >
+                        Connect Google
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </motion.div>
@@ -360,9 +389,23 @@ const ProfilePage: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-[#2D2D2D] mb-2">Short Bio</label>
-                  <textarea rows={4} value={formData.bio} onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
+                  <textarea rows={3} value={formData.bio} onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
                     placeholder="Tell us about yourself..."
                     className="w-full p-4 bg-gray-50 border border-gray-200 rounded-xl focus:border-[#8BA889] focus:ring-2 focus:ring-[#8BA889]/20 focus:bg-white transition-all outline-none font-medium resize-none" />
+                </div>
+                <div className="grid md:grid-cols-2 gap-6">
+                  <div>
+                    <label className="block text-sm font-bold text-[#2D2D2D] mb-2">Travel Styles (comma separated)</label>
+                    <input type="text" value={formData.travelStyleText} onChange={(e) => setFormData({ ...formData, travelStyleText: e.target.value })}
+                      placeholder="Adventure, Food, Culture"
+                      className="w-full p-4 bg-gray-50 border border-gray-200 rounded-xl focus:border-[#8BA889] focus:ring-2 focus:ring-[#8BA889]/20 focus:bg-white transition-all outline-none font-medium" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-bold text-[#2D2D2D] mb-2">Languages (comma separated)</label>
+                    <input type="text" value={formData.languagesText} onChange={(e) => setFormData({ ...formData, languagesText: e.target.value })}
+                      placeholder="English, Hindi"
+                      className="w-full p-4 bg-gray-50 border border-gray-200 rounded-xl focus:border-[#8BA889] focus:ring-2 focus:ring-[#8BA889]/20 focus:bg-white transition-all outline-none font-medium" />
+                  </div>
                 </div>
                 {saveError && <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-sm font-medium">{saveError}</div>}
               </div>
